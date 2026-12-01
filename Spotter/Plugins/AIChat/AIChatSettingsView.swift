@@ -75,10 +75,6 @@ struct AIChatSettingsView: View {
                         .accessibilityLabel("Add AI Command")
                 }
             }
-
-            AIToolSettingsSection()
-
-
         }
         // "Latest models" means what OpenRouter publishes when this pane is opened, not at launch.
         .onAppear { openRouter.refreshCatalog(force: true); localAI.refresh() }

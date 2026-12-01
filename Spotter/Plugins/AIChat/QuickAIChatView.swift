@@ -3,7 +3,6 @@ import SwiftUI
 struct QuickAIChatView: View {
     @ObservedObject var controller: QuickAIChatController
     @ObservedObject var chat: AIChatStore
-    @ObservedObject var tools: AIToolStore
     @ObservedObject var router: OpenRouterStore
     @FocusState private var composerFocused: Bool
     @Namespace private var sessionTransition
@@ -66,7 +65,7 @@ struct QuickAIChatView: View {
             }
                 VStack(spacing: 0) {
                     if let sessionID = controller.sessionID {
-                        AIChatTranscriptView(chat: chat, tools: tools, sessionID: sessionID, isFloating: true,
+                        AIChatTranscriptView(chat: chat, sessionID: sessionID, isFloating: true,
                             awaitingFirstReply: !controller.hasReceivedReply, sendingMessageID: controller.sendingMessageID)
                             .id(sessionID)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)

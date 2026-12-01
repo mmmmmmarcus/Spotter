@@ -320,22 +320,9 @@ struct RootPaletteView: View {
             ])
     }
 
-    /// The bottom-left menu provides About and Settings.
-    private var appMenuContent: PopoverMenuContent {
-        return PopoverMenuContent(items: [
-            PopoverMenuItem(title: "About Spotter", systemImage: "info.circle") {
-                core.showAbout()
-            },
-            PopoverMenuItem(title: "Settings", systemImage: "gearshape", shortcut: "⌘,") {
-                core.showSettings()
-            },
-        ])
-    }
-
     /// Which in-window menu owns the keyboard, or nil. One optional rather than a Bool per menu: "exactly one is open" then holds structurally, instead of needing a pairwise handler for every pair.
     private enum OpenMenu {
         case actions
-        case app
         case emojiSkinTone
     }
 
@@ -343,7 +330,6 @@ struct RootPaletteView: View {
     private var menuContent: PopoverMenuContent? {
         switch openMenu {
         case .actions: return actionsContent
-        case .app: return appMenuContent
         case .emojiSkinTone:
             return EmojiActionsMenu.skinTones(settings: settings) { openMenu = .actions }
         case nil: return nil
@@ -464,17 +450,6 @@ struct RootPaletteView: View {
                     .onTapGesture(perform: closeMenus)
             }
         }
-        .overlay(alignment: .bottomLeading) {
-            if openMenu == .app {
-                let content = appMenuContent
-                PopoverMenu(
-                    header: content.header, items: content.items, selection: $menuSelection,
-                    onActivate: activateMenuItem
-                )
-                .padding(Self.menuInset)
-                .transition(Self.menuTransition(.bottomLeading))
-            }
-        }
         .overlay(alignment: .bottomTrailing) {
             if openMenu == .actions || openMenu == .emojiSkinTone, let content = menuContent {
                 Group {
@@ -584,7 +559,7 @@ struct RootPaletteView: View {
         // An opening menu always starts on its first row.
         .onChange(of: openMenu) {
             switch openMenu {
-            case .actions, .app:
+            case .actions:
                 menuSelection = 0
             case .emojiSkinTone:
                 menuSelection = 1 + (EmojiSkinTone.allCases.firstIndex(of: settings.emojiSkinTone) ?? 0)
@@ -1162,7 +1137,6 @@ struct RootPaletteView: View {
     ) -> some View {
         // No bar — just floating glass controls over the list; the edge dissolve ghosts rows passing beneath, so the buttons read clearly without a hard-edged strip.
         HStack(spacing: 0) {
-            appMenuButton
             Spacer()
             if showActionGroup {
                 actionGroup(
@@ -1173,12 +1147,6 @@ struct RootPaletteView: View {
         .padding(.horizontal, Theme.Spacing.md)
         .frame(height: Theme.Size.bottomBarHeight)
         .frame(maxWidth: .infinity)
-    }
-
-    private var appMenuButton: some View {
-        MenuCircleButton {
-            withAnimation(Self.menuAnimation) { openMenu = openMenu == .app ? nil : .app }
-        }
     }
 
     /// The footer control group: primary action and the Actions toggle sharing one glass capsule.
@@ -1514,28 +1482,6 @@ struct RootPaletteView: View {
 private struct ClipFollowKey: Equatable {
     let id: ClipboardItem.ID?
     let token: UUID
-}
-
-/// The footer's glass menu circle; hover lives here so a mouse sweep never re-renders the palette body.
-private struct MenuCircleButton: View {
-    let action: () -> Void
-    @State private var hovered = false
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 3) {
-                Capsule().frame(width: 14, height: 1.5)
-                Capsule().frame(width: 8, height: 1.5)
-            }
-            .foregroundStyle(Theme.Colors.textSecondary)
-            .frame(width: Theme.Size.menuButton, height: Theme.Size.menuButton)
-            .background(Circle().fill(hovered ? Theme.Colors.rowHover : Color.clear))
-            .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .onHover { hovered = $0 }
-        .frosted(in: Circle())
-    }
 }
 
 /// Footer button: bare label at rest, a faint capsule fill on hover.

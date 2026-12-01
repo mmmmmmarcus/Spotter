@@ -336,13 +336,6 @@ Never break these without an explicit task to do so.
   concept, and do not confuse it with a **network consent gate**, which belongs to the owning store
   and stays: `CurrencyRateStore` is the reference, and its Settings switch is that consent act, not a
   plugin switch. See [`docs/plugins.md`](docs/plugins.md) and use the tracked `spotter-plugin` skill.
-- **AI Chat MCP/Cua tools are available for configured servers without an enable switch** (owner decision, Oct 2026). `AppCore` owns `AIToolStore` and its device-local configuration, excluded from backup/sync. Saving configuration cancels active work and makes the new servers available on the next request. Legacy off flags are ignored; no configured servers means ordinary chat. The OpenRouter key and active request identity are rechecked around awaits. Every tool call goes
-  through the Cancel-first palette confirmation; dismissing it cancels the call. Connections live
-  only for a request. Cua uses a separately installed `cua-driver mcp` and its own macOS grants,
-  never Spotter's TCC identity. Tool results/screenshots/reasoning are ephemeral; ordinary chat and
-  selected-text command answers retain their existing streaming path. `AIToolTypes.swift` remains
-  pure Foundation, and `AIToolStore` stays Foundation + Combine for the fixture-backed
-  `Tools/ai-tools-test.swift` harness. MCP does not introduce runtime-loaded Spotter plugins.
 - **Raycast keep-awake processes stay owned and identifiable.** `AppCore.extensionKeepAwake` tracks only
   direct detached caffeinate children observed in the extension bridge. Its device-local recovery
   records never sync; restore and cancellation validate the executable, user and kernel start time,
@@ -364,8 +357,7 @@ Never break these without an explicit task to do so.
   `AIChatStore` retains one in-flight request gate and session-scoped results. The pill history picker shows
   historical conversations; switching preserves per-session drafts and attachments in memory. Closing preserves the chat and
   unsent draft in memory. Drag the header to the left of History, New Chat and Close through native window dragging; there is no handle or extra strip. Native Regular glass carries a black-to-translucent vertical backdrop with light content in both system appearances, retaining 35% black opacity at the bottom in both sizes; the expanded composer is a native glass capsule with no custom border.
-  `QuickAIChatLayout.swift` stays pure Foundation + CoreGraphics. MCP/Cua still uses the Cancel-first
-  palette confirmation and restores focus before dispatch. Screenshot cleanup hides the floating panel.
+  `QuickAIChatLayout.swift` stays pure Foundation + CoreGraphics. Screenshot cleanup hides the floating panel.
 - **SF Symbols uses Apple's separately installed CLI.** `AppCore` owns `SFSymbolStore`. Search and
   preview stay in the shared palette/list; copy/export are explicit. Pass literal argument arrays to
   `Contents/Executables/sfsymbols`, never shell source. Cancel obsolete searches and closing sessions;

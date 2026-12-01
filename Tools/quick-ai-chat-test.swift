@@ -56,16 +56,6 @@ final class LocalAIStore: ObservableObject {
     }
 }
 
-@MainActor
-final class AIToolStore: ObservableObject {
-    var isConfigured = false
-    func stop() {}
-    func run(messages: [(role: String, content: String)], model: String, webSearch: Bool,
-             sessionID: UUID, router: OpenRouterStore, imageDataURLs: [Int: [String]] = [:], effort: String? = nil, onText: @escaping @MainActor @Sendable (String) -> Void) async throws {
-        try await router.chat(messages: messages, model: model, webSearch: webSearch, effort: effort, onDelta: onText)
-    }
-}
-
 enum AppLog {
     static func error(_ category: String, _ message: String) {}
 }
@@ -74,7 +64,6 @@ enum AppLog {
 struct QuickAIChatView: View {
     let controller: QuickAIChatController
     let chat: AIChatStore
-    let tools: AIToolStore
     let router: OpenRouterStore
     var body: some View { EmptyView() }
 }
@@ -119,12 +108,10 @@ struct QuickAIChatTests {
         let router = OpenRouterStore()
         router.chatEffort = "high"
         let local = LocalAIStore()
-        let tools = AIToolStore()
-        tools.isConfigured = true
-        let chat = AIChatStore(openRouter: router, localAI: local, tools: tools)
+        let chat = AIChatStore(openRouter: router, localAI: local)
         expect(chat.send("Analyze"), "effort selection accepts first turn")
         await waitUntil { router.requests.count == 1 }
-        expect(router.models == ["fixture-model"] && router.efforts == ["high"], "the chat model and effort reach the tools path")
+        expect(router.models == ["fixture-model"] && router.efforts == ["high"], "the chat model and effort reach the request")
         router.completeNext()
         await waitUntil { !chat.isWaiting }
         let saved = try! JSONDecoder().decode([AIChatSession].self, from: JSONEncoder().encode(chat.sessions))
@@ -173,7 +160,7 @@ struct QuickAIChatTests {
         router.chatEffort = "low"
         let local = LocalAIStore()
         local.isAvailable = true
-        let chat = AIChatStore(openRouter: router, localAI: local, tools: AIToolStore())
+        let chat = AIChatStore(openRouter: router, localAI: local)
         let command = AICommand(name: "Explain", prompt: "Explain {selection}")
         let sessionID = chat.startCommandConversation(command: command, selection: "test")
         await waitUntil { router.requests.count == 1 }
@@ -206,9 +193,7 @@ struct QuickAIChatTests {
     private static func spellingReplacement() async {
         let router = OpenRouterStore()
         let local = LocalAIStore()
-        let tools = AIToolStore()
-        tools.isConfigured = true
-        let chat = AIChatStore(openRouter: router, localAI: local, tools: tools)
+        let chat = AIChatStore(openRouter: router, localAI: local)
         let originalSessions = chat.sessions
         var command = AICommand.makeBuiltIn(.spelling)
         command.model = "spelling-model"
@@ -271,11 +256,10 @@ struct QuickAIChatTests {
     private static func reopenTimeout() {
         var time: TimeInterval = 100
         let router = OpenRouterStore()
-        let tools = AIToolStore()
-        let chat = AIChatStore(openRouter: router, localAI: LocalAIStore(), tools: tools)
+        let chat = AIChatStore(openRouter: router, localAI: LocalAIStore())
         let session = AIChatSession(messages: [AIChatMessage(role: .user, text: "Original question")])
         chat.replace(sessions: [session], currentID: session.id)
-        let quick = QuickAIChatController(chat: chat, tools: tools, router: router, showSettings: {}, now: { time })
+        let quick = QuickAIChatController(chat: chat, router: router, showSettings: {}, now: { time })
         quick.openSession(session.id)
         quick.draft = "Unsent follow-up"
         quick.hide(animated: false)
@@ -307,11 +291,10 @@ struct QuickAIChatTests {
 
     private static func detachedWindow() {
         let router = OpenRouterStore()
-        let tools = AIToolStore()
-        let chat = AIChatStore(openRouter: router, localAI: LocalAIStore(), tools: tools)
+        let chat = AIChatStore(openRouter: router, localAI: LocalAIStore())
         let session = AIChatSession(messages: [AIChatMessage(role: .user, text: "Question")])
         chat.replace(sessions: [session], currentID: session.id)
-        let quick = QuickAIChatController(chat: chat, tools: tools, router: router, showSettings: {})
+        let quick = QuickAIChatController(chat: chat, router: router, showSettings: {})
         let size = CGSize(width: 680, height: 560)
         quick.finishUserDrag(moved: true, size: size)
         expect(quick.detachedSize == nil, "compact dragging cannot enable resizing")
@@ -333,9 +316,8 @@ struct QuickAIChatTests {
 
     private static func commandConversations() async {
         let router = OpenRouterStore()
-        let tools = AIToolStore()
-        let chat = AIChatStore(openRouter: router, localAI: LocalAIStore(), tools: tools)
-        let quick = QuickAIChatController(chat: chat, tools: tools, router: router, showSettings: {})
+        let chat = AIChatStore(openRouter: router, localAI: LocalAIStore())
+        let quick = QuickAIChatController(chat: chat, router: router, showSettings: {})
         let command = AICommand(name: "Explain", prompt: "Explain this clearly: {selection}", model: "command-model")
         let input = "A selection with {selection} and\na second line"
         let commandID = chat.startCommandConversation(command: command, selection: input, selectSession: false)
@@ -447,6 +429,7 @@ struct QuickAIChatTests {
             "the native window shadow is enabled while the glass backing keeps its capsule silhouette")
         let host = panel.contentView?.subviews.compactMap { $0 as? NSHostingView<Text> }.first
         expect(host?.sizingOptions == [], "SwiftUI cannot drive the window size")
+        expect(host?.acceptsFirstMouse(for: nil) == true, "SwiftUI controls take the first click when the floating panel is not key")
         panel.setFrame(CGRect(x: -10000, y: -10000, width: Theme.Size.quickAIWidth * 2, height: 475), display: false)
         panel.contentView?.layoutSubtreeIfNeeded()
         expect(panel.glassView.frame == CGRect(x: 0, y: 0, width: Theme.Size.quickAIWidth * 2, height: 475),
@@ -525,11 +508,10 @@ struct QuickAIChatTests {
 
     private static func conversations() async {
         let router = OpenRouterStore()
-        let tools = AIToolStore()
-        let chat = AIChatStore(openRouter: router, localAI: LocalAIStore(), tools: tools)
+        let chat = AIChatStore(openRouter: router, localAI: LocalAIStore())
         let palette = AIChatSession(messages: [AIChatMessage(role: .user, text: "Palette-only context")])
         chat.replace(sessions: [palette], currentID: palette.id)
-        let quick = QuickAIChatController(chat: chat, tools: tools, router: router, showSettings: {})
+        let quick = QuickAIChatController(chat: chat, router: router, showSettings: {})
         quick.draft = "Quick question"
         router.isReady = false
         quick.submit()
@@ -600,13 +582,12 @@ struct QuickAIChatTests {
 
     private static func historyPills() async {
         let router = OpenRouterStore()
-        let chat = AIChatStore(openRouter: router, localAI: LocalAIStore(), tools: AIToolStore())
-        let tools = AIToolStore()
+        let chat = AIChatStore(openRouter: router, localAI: LocalAIStore())
         let first = AIChatSession(messages: [AIChatMessage(role: .user, text: "First")])
         let second = AIChatSession(messages: [AIChatMessage(role: .user, text: "Second"),
             AIChatMessage(role: .assistant, text: "Answer")])
         chat.replace(sessions: [first, second], currentID: first.id)
-        let quick = QuickAIChatController(chat: chat, tools: tools, router: router, showSettings: {})
+        let quick = QuickAIChatController(chat: chat, router: router, showSettings: {})
         quick.draft = "Unsent new question"
         expect(quick.bodyWidth == Theme.Size.quickAIWidth, "compact mode has no history accessory")
         expect(first.historyCommandSymbol == nil, "ordinary history sessions have no icon")
@@ -623,10 +604,15 @@ struct QuickAIChatTests {
             && quick.bodyHeight == Theme.Size.quickAIComposerHeight * 3 + Theme.Spacing.md * 2,
             "history is reachable from a compact empty composer without creating a session")
         expect(chat.sessions.count == 2, "opening history creates no blank session")
-        let extra = (0..<12).map { AIChatSession(messages: [AIChatMessage(role: .user, text: "History \($0)")]) }
+        let extra = (0..<12).map {
+            AIChatSession(messages: [AIChatMessage(role: .user, text: "History \($0)")], startedAt: Date().addingTimeInterval(Double($0)))
+        }
         chat.replace(sessions: [first, second] + extra, currentID: first.id)
-        expect(quick.historySessions.count == 14 && quick.bodyHeight <= Theme.Size.panelHeight,
-            "history exposes all sessions with a ten-pill viewport")
+        expect(quick.historySessions.count == 10 && quick.bodyHeight <= Theme.Size.panelHeight,
+            "a restore keeps ten conversations in a ten-pill viewport")
+        expect(chat.currentID == first.id && [first, second].allSatisfy { kept in chat.sessions.contains { $0.id == kept.id } }
+            && extra.prefix(4).allSatisfy { gone in !chat.sessions.contains { $0.id == gone.id } },
+            "the cap keeps the incoming and the locally open conversation and forgets the oldest others")
         chat.replace(sessions: [first, second], currentID: first.id)
         quick.openSession(first.id)
         expect(!quick.showsHistory && quick.isExpanded && quick.bodyHeight == Theme.Size.panelHeight,
@@ -677,9 +663,8 @@ struct QuickAIChatTests {
 
     private static func modelSelection() async {
         let router = OpenRouterStore()
-        let tools = AIToolStore()
-        let chat = AIChatStore(openRouter: router, localAI: LocalAIStore(), tools: tools)
-        let quick = QuickAIChatController(chat: chat, tools: tools, router: router, showSettings: {})
+        let chat = AIChatStore(openRouter: router, localAI: LocalAIStore())
+        let quick = QuickAIChatController(chat: chat, router: router, showSettings: {})
         quick.draft = "Analyze this design"
         quick.submit()
         await waitUntil { router.requests.count == 1 }
@@ -697,14 +682,6 @@ struct QuickAIChatTests {
         await waitUntil { router.requests.count == 2 }
         expect(router.models.last == "pinned-model" && router.searchFlags.last == true,
             "an explicit model wins and the web search setting applies to every chat turn")
-        router.completeNext()
-        await waitUntil { !chat.isWaiting }
-
-        chat.startNewSession()
-        tools.isConfigured = true
-        chat.send("Through tools")
-        await waitUntil { router.requests.count == 3 }
-        expect(router.models.last == "fixture-model" && router.searchFlags.last == true, "the chat pair and search setting reach the tool path")
         router.completeNext()
         await waitUntil { !chat.isWaiting }
     }

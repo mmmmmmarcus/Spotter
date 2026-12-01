@@ -382,8 +382,7 @@ and [File Search](file-search.md).
 
 Settings lists all destinations from the existing registry without a search field. Multi-control settings rows preserve independent accessibility children; explicit field prompts avoid duplicate native Form labels.
 
-Ordinary AI Chat and AI commands share the OpenRouter streaming transport; partial replies survive Stop and failures. Configured MCP/Cua chat uses bounded tool rounds, per-call palette confirmation, device-local configuration and ephemeral tool activity. Unavailable MCP servers do not block healthy
-tools; with none available, chat falls back to ordinary streaming with explicit capability limits. See [AI Chat](ai-chat.md#mcp-and-cua-experiment).
+AI Chat and AI commands share the OpenRouter streaming transport; partial replies survive Stop and failures. AI Chat is ordinary chat only: it makes no tool calls. See [AI Chat](ai-chat.md).
 
 AI Chat reveals completed visual lines using SwiftUI text layout, with brief fades and bounded burst pacing; animation changes neither received content nor persistence.
 
@@ -436,7 +435,7 @@ RaycastExtensions installs through its Palette screen. Each installed extension 
 dynamic Settings destination in the Raycast Extension sidebar group; these are adapter-owned pages,
 not additional native plugin registrations. Global adapter options are embedded in General.
 
-AI Chat settings expose Multiple Providers, Chat (model, effort, Web Search), Commands and individually editable MCP servers. AI commands always open Quick AI Chat and retain their custom SF Symbol in synced records. Cua is a one-time default server preset, removable like other servers; its external driver is not bundled.
+AI Chat settings expose Multiple Providers, Chat (model, effort, Web Search) and Commands. AI commands always open Quick AI Chat and retain their custom SF Symbol in synced records.
 
 Translate's floating selection result supports original/translation comparison and on-demand AI word alignment. This reuses the OpenRouter key gate only when comparison is opened, without changing the Google translation request/memo policy.
 

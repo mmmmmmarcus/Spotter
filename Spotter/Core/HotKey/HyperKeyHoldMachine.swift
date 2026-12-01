@@ -181,3 +181,33 @@ struct HyperKeyHoldMachine {
         return Outcome(isHeld: false, firesQuickPress: isQuick, corrected: corrected)
     }
 }
+
+/// Per-key routing while a modifier-style Hyper key is held: a combo Spotter has bound gets the chord, any other keeps the physical key's own modifier (Right ⌘ + ↵ stays ⌘↵), and a key's repeats and release follow the route its press took.
+struct HyperKeyComboRouter {
+    enum Route: Equatable, Sendable {
+        case hyper
+        case passthrough
+    }
+
+    private(set) var passthroughKeys: Set<Int> = []
+
+    /// `isClaimed` is asked once per press, never per repeat, so a binding that changes mid-hold cannot split one keystroke across two routes.
+    mutating func keyDown(_ keyCode: Int, isAutorepeat: Bool, isClaimed: () -> Bool) -> Route {
+        if isAutorepeat { return passthroughKeys.contains(keyCode) ? .passthrough : .hyper }
+        if isClaimed() {
+            passthroughKeys.remove(keyCode)
+            return .hyper
+        }
+        passthroughKeys.insert(keyCode)
+        return .passthrough
+    }
+
+    mutating func keyUp(_ keyCode: Int) -> Route {
+        passthroughKeys.remove(keyCode) == nil ? .hyper : .passthrough
+    }
+
+    /// The hold ended or was cancelled; nothing from it carries into the next one.
+    mutating func reset() {
+        passthroughKeys.removeAll()
+    }
+}

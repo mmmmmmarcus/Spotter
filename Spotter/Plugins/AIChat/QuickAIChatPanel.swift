@@ -33,7 +33,7 @@ final class QuickAIChatPanel: NSPanel {
         let container = QuickAIChatContainerView(frame: CGRect(origin: .zero, size: size))
         glassView.frame = CGRect(x: 0, y: 0, width: size.width, height: size.height)
         glassView.autoresizingMask = [.width, .height]
-        let host = NSHostingView(rootView: rootView)
+        let host = QuickAIChatHostingView(rootView: rootView)
         // SwiftUI never drives the frame; the controller and detached native resizing own it.
         host.sizingOptions = []
         host.frame = container.bounds
@@ -88,6 +88,11 @@ final class QuickAIChatPanel: NSPanel {
         }
         return nil
     }
+}
+
+private final class QuickAIChatHostingView<Content: View>: NSHostingView<Content> {
+    // A click elsewhere leaves the panel floating but not key; without this its first click only re-keys it.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 private final class QuickAIChatContainerView: NSView {

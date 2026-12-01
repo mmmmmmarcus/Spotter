@@ -2,7 +2,6 @@ import SwiftUI
 
 struct AIChatTranscriptView: View {
     @ObservedObject var chat: AIChatStore
-    @ObservedObject var tools: AIToolStore
     let sessionID: UUID
     var isFloating = false
     var awaitingFirstReply = false
@@ -15,8 +14,6 @@ struct AIChatTranscriptView: View {
     private var edgeMask: EdgeDissolveMask {
         isFloating ? EdgeDissolveMask(topFade: awaitingFirstReply ? 0 : Theme.Spacing.xxl, bottomFade: Theme.Spacing.xxl) : EdgeDissolveMask()
     }
-
-    private var toolActivities: [AIToolActivity] { tools.activities.filter { $0.sessionID == sessionID } }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -31,27 +28,7 @@ struct AIChatTranscriptView: View {
                             }
                             .opacity(message.id == sendingMessageID ? 0 : 1)
                     }
-                    if !toolActivities.isEmpty {
-                        DisclosureGroup("Tool activity · \(toolActivities.count)") {
-                            ForEach(toolActivities) { activity in
-                                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                                    Text(activity.title).font(.caption.weight(.semibold))
-                                    Text(activity.detail).font(.caption).foregroundStyle(.secondary)
-                                        .textSelection(.enabled)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.vertical, Theme.Spacing.xs)
-                            }
-                        }
-                        .padding(.horizontal, Theme.Spacing.md)
-                    }
-                    if phase == .waiting, tools.isRunning {
-                        HStack {
-                            AIChatStatusRow(text: tools.status, pulses: true)
-                            Spacer()
-                            Button("Stop") { chat.stop() }.controlSize(.small)
-                        }
-                    } else if phase == .waiting {
+                    if phase == .waiting {
                         AIChatStatusRow(
                             text: chat.waitingStatus, pulses: true)
                     }
@@ -94,9 +71,6 @@ struct AIChatTranscriptView: View {
                 withAnimation(.easeOut(duration: Theme.Animation.quick)) {
                     proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
                 }
-            }
-            .onChange(of: tools.status) {
-                if followsBottom && !awaitingFirstReply { proxy.scrollTo(Self.bottomAnchor, anchor: .bottom) }
             }
             .onChange(of: phase) {
                 if followsBottom && !awaitingFirstReply { proxy.scrollTo(Self.bottomAnchor, anchor: .bottom) }

@@ -44,8 +44,26 @@ Selecting a capsule replaces the picker with its conversation at the same width 
 to the full conversation height. There is no sidebar or date grouping. Short screens scroll the pills.
 The expanded header has a draggable area followed by History, New Chat and Close on the right.
 Session switching preserves per-session unsent drafts and attachments; the picker retains Copy and
-Delete in each capsule's context menu. Opening history never creates a blank session. History remains
+Delete in each capsule's context menu. A capsule reads its session title: an ordinary conversation's
+first message, or for an AI command conversation the command name and its selected text, such as
+"Grammar Check: Transcribe the…" (the selection collapsed and capped at 40 characters by
+`AIChatEngine.sessionTitle(for:commandLabel:)`; a legacy session with no recorded selection shows the
+command name alone). Opening history never creates a blank session. History remains
 in existing backup/sync data, while drafts remain local in-memory state.
+
+**Spotter remembers the ten most recent conversations and forgets the rest** (owner decision, Nov
+2026). `AIChatEngine.historyLimit` is the one constant and `AIChatEngine.retainedSessions` the one
+rule, pure and pinned by `Tools/ai-chat-test.swift`. Recency is `startedAt` — the key History already
+sorts by, since turns carry no timestamp — so the conversations that go are the ones at the far end
+of the picker. Only sessions with messages count; a blank session is not a conversation. The store's
+current session and the one awaiting a reply take their slots first and are never pruned, whatever
+their age. `AIChatStore` applies the cap wherever the set can grow: when a session's first turn makes
+it a conversation, and in `replace(sessions:currentID:)`, the path every backup restore and sync
+reload takes — which also keeps the conversation open on this Mac when the incoming file still
+carries it. Conversations live in memory and in the trusted backup/sync file only, so pruning is the
+deletion: the change to `sessions` schedules a sync save, and a reload that trimmed an oversized file
+writes the capped result straight back. A pruned session's saved failure leaves the request ledger
+with it. There is no setting and no undo.
 
 AI Chat is an always-available system feature, shown in the Settings sidebar as **AI Chat &
 Command**, but remains inert without an OpenRouter API key — the key is the gate and lives on that
@@ -62,13 +80,9 @@ plumbing without being presented as an optional plugin.
 
 | File | Role |
 | --- | --- |
-| `AIChatTypes.swift` | Foundation-only, pure: portable message/session models, derived session title, the request status vocabulary, system prompt, transcript windowing and ChatGPT web URL. |
+| `AIChatTypes.swift` | Foundation-only, pure: portable message/session models, derived session title, the request status vocabulary, the ten-conversation history cap, system prompt, transcript windowing and ChatGPT web URL. |
 | `AIChatStore.swift` | The conversation, the one in-flight request, and failure state. |
 | `AIModelChoice.swift` | Pure Foundation model/effort pair, the shipped chat default, supported-effort validation and the decode-only Jev-era mappings used for migration. |
-| `AIToolTypes.swift` | Foundation-only JSON values, MCP configuration validation, tool calls and multimodal result conversion. |
-| `AIMCPConnection.swift` | Per-request MCP client: stdio processes and cacheless Streamable HTTP/SSE. |
-| `AIToolStore.swift` | AppCore-owned configuration, tool discovery, bounded model/tool loop and approval continuations. |
-| `AIToolSettingsView.swift` | Individual device-local MCP server editors and per-call confirmation. |
 | `AIChatSelectionPrompts.swift` | Foundation-only: the prompts the shipped AI commands start with. |
 | `AICommand.swift` | Foundation-only, pure: the AI command record, built-in identity, `{selection}` substitution and list repair. |
 | `AICommandStore.swift` | Foundation + Combine: the saved commands, their validation and the upgrade from the old prompt/model keys. |
@@ -80,7 +94,7 @@ plumbing without being presented as an optional plugin.
 | `QuickAIChatView.swift` | Compact composer and expanded conversation using the shared `AIChatTranscriptView`. |
 | `QuickAIChatLayout.swift` | Pure Foundation + CoreGraphics placement and bottom-anchored expansion. |
 | `AIChatMarkdownView.swift` | Transparent, self-sizing WebKit Markdown view and explicit link/copy bridge. |
-| `AIChatSettingsView.swift` | Provider configuration, the chat model/effort and web search, AI command editors and MCP servers. |
+| `AIChatSettingsView.swift` | Provider configuration, the chat model/effort and web search, and AI command editors. |
 
 `Core/OpenRouterModelCatalog.swift` is Foundation-only and pure too: it turns the `/models` payload
 into the brand → model menus.
@@ -119,7 +133,7 @@ panel. There is no light variant; replies inherit the panel's appearance, so the
 renders with the dark palette.
 
 The expanded view uses `AIChatTranscriptView`: user bubbles, Markdown,
-streaming line reveal, tool activity, errors and follow-to-bottom behavior. Before the first reply,
+streaming line reveal, errors and follow-to-bottom behavior. Before the first reply,
 the 120-point transcript starts at the submitted prompt without a top fade or automatic bottom scroll. A bottom composer supports
 follow-ups and Stop inside a native regular Liquid Glass capsule, with no solid fill or custom border.
 History, Close and New Chat use tinted native interactive circular glass, with equal 12-point top and side insets, matching the composer’s outer side and bottom padding. The close button appears to the right of New Chat in expanded mode; the compact
@@ -136,9 +150,10 @@ Conversations use the existing trusted history backup/sync; window state and uns
 process-local and are not synced. Closing does not cancel an answer: background tasks can return to
 the floating conversation. Screenshot's Hide Spotter path also hides this panel.
 
-MCP/Cua calls retain the Cancel-first palette confirmation. A tool approval hides Quick Chat and
-restores its previous input target before opening that confirmation; ⌥Space resumes the floating
-conversation afterward. No separate model, connection, permission or automatic tool approval is added.
+**AI Chat is ordinary chat only** (owner decision, Nov 2026): MCP servers and the Cua computer-use
+integration were removed to simplify AI Chat. Requests send no tool definitions, so there is no tool
+configuration, tool-call confirmation or tool activity. The retired `ai-chat.mcp-configuration` and
+`ai-chat.tools-consent` defaults are simply no longer read.
 
 ## Choosing a model
 
@@ -356,7 +371,8 @@ composer text intact.
 
 AI commands — names, prompts and model choices — are user content and ride the trusted v3 backup and
 sync snapshot, as does each command's shortcut. Spotter conversations are included in trusted v3
-backups and automatic sync, including the selected conversation. Without sync they remain
+backups and automatic sync, including the selected conversation — at most the ten most recent, and a
+restore or sync reload of a larger file comes out capped. Without sync they remain
 session-only; with sync, quitting and relaunching restores the latest shared snapshot. Messages go
 only to OpenRouter under the user's own key. The ChatGPT handoff does not call a network API from
 Spotter; it opens the encoded prompt in the default
@@ -375,76 +391,9 @@ ordinary message text never determines the icon. The Sessions menu uses the same
 with the current session still marked by a check.
 
 
-## MCP and Cua experiment
+## Request progress
 
-Settings → AI Chat & Command → **MCP** lists servers individually with Add Server, Edit and Delete. Editors expose local executable/arguments/environment or HTTP URL/headers. Servers are active once saved. The OpenRouter key and per-call confirmation still apply. Persistence uses the common `mcpServers` JSON shape:
-
-```json
-{
-  "mcpServers": {
-    "local": { "command": "/absolute/path/to/server", "args": ["--stdio"], "env": {} },
-    "remote": { "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer …" } }
-  }
-}
-```
-
-Only Streamable HTTP is supported for remote servers; legacy standalone SSE and OAuth discovery
-are not implemented. Only tools are exposed to the model; resources, prompts, sampling and elicitation
-are not implemented. Bounded initialization notes are supplied as untrusted reference context. HTTPS is required except on localhost. HTTP redirects are refused so configured
-credentials cannot be forwarded to another endpoint. Local commands use argv without a shell, a
-small explicit environment, and the user's home as working directory. Commands execute as the user:
-only trusted servers belong in this configuration. Header/environment secrets are stored with local
-settings, not in Keychain. `ai-chat.mcp-configuration` lives in the app's bundle defaults domain and is excluded from backup
-and sync. Configured servers are always available during chat requests; the old
-`ai-chat.tools-consent` flag is ignored. Saving configuration cancels active work and clears tool
-activity; new servers become available on the next request. No servers means ordinary streaming.
-
-A one-time default migration inserts a `cua` server first in the list with the installed `cua-driver` executable and `["mcp"]` arguments.
-Deleting this default is permanent across relaunches. Install [Cua Driver](https://cua.ai/docs/how-to-guides/driver/connect-your-agent) separately; Spotter
-does not bundle or auto-update it. CuaDriver.app owns its Accessibility and Screen Recording grants;
-Spotter never grants them or treats Spotter's grants as Cua's. This preset operates the current Mac,
-not a VM. Driver installation and a model that supports both tools and images are required for the
-complete Computer Use flow. Tool discovery is isolated per server: a missing executable, failed
-connection or invalid catalog removes only that server from the request. No partial catalog or usage
-instructions from a failed server reach the model. Discovery details remain in the collapsible local
-tool activity, while healthy servers stay usable. If no tools remain (including an empty configuration),
-chat uses the ordinary streaming transport with the same selected model and web-search setting. The
-model receives an explicit capability limit and is instructed to mention unavailable tools only when
-the request needs them; local executable paths and connection errors stay out of that model context.
-Actual tool execution failures, denied approvals, model errors, cancellation and changed configuration do
-not trigger fallback. There is no fallback to another computer-use implementation.
-
-Enabling tools explains that configured processes/servers are contacted during chat requests only,
-and their descriptions, arguments, results and Cua screenshots may reach OpenRouter and the selected
-model provider. The OpenRouter key gate also applies. No MCP connection is opened at launch or from
-merely editing configuration. Define/Grammar and other selected-text commands retain ordinary chat
-for their first answer; they do not execute tools. Normal chat remains streaming. In tool mode, each
-model round returns a complete message before requesting a tool; up to 12 rounds and 128 discovered
-tools are supported, with one tool call per round.
-
-Every tool call displays its server, tool name and JSON arguments through `confirmInPalette`.
-Cancel is selected initially. Closing that card, dismissing the palette, stopping the background
-request, changing the key, changing configuration prevents further calls.
-Confirmation hides the palette and restores focus before executing Cua. Stop cancels network work
-and closes the per-request MCP processes; an action already dispatched to an external server cannot
-be rolled back. Connections and the key are checked on both sides of every asynchronous step.
-
-The transcript exposes a collapsible tool activity list and current progress with Stop. Activities
-are bounded to 100 in-memory entries and cleared when configuration changes. Text results are bounded;
-PNG/JPEG/WebP image blocks go to the model as multimodal observations, with only the newest tool's
-images retained. Images, tool arguments, raw results and model reasoning are not added to saved chat
-sessions or sync. Follow-up requests start new MCP connections and fresh observations. The system
-prompt treats tool, page and screen contents as untrusted data and requires observed targets and
-verification rather than guessed coordinates or success claims from dispatch alone.
-
-`Tools/ai-tools-test.swift` compiles the real configuration, transport and tool store against a
-scripted model and `Tools/Fixtures/ai-mcp-server.py`. It covers stdio, HTTP JSON/SSE, session headers,
-server ping, pagination, RPC errors, redirects, multimodal conversion, approvals, cancellation and
-configuration/key changes, missing-driver streaming fallback, mixed healthy/unavailable servers, partial
-catalog rollback and revocation during discovery/fallback without contacting a model or reading the desktop.
-
-Live progress reflects actual request stages: waiting for a reply, generating text,
-connecting tools, planning a tool round, waiting for confirmation and running a tool. Each stage has
+Live progress reflects actual request stages: waiting for a reply and generating text. Each stage has
 a matching SF Symbol and a left-to-right text highlight, disabled with Reduce Motion. Replies carry
 no model caption.
 
@@ -465,7 +414,7 @@ the working directory is not a new filesystem sandbox. Codex replies come only f
 `agent_message` events after `turn.completed`; diagnostic output, reasoning, tools and prompt echoes
 never become the answer. Failed runs display a bounded error, with specific guidance for incompatible
 model caches and model-refresh timeouts. See [Codex non-interactive output](https://learn.chatgpt.com/docs/non-interactive-mode).
-MCP and Cua remain OpenRouter-only. The Web Search setting applies on OpenRouter, Codex and Claude alike. A missing or broken CLI fails that request without changing provider.
+The Web Search setting applies on OpenRouter, Codex and Claude alike. A missing or broken CLI fails that request without changing provider.
 
 The paperclip in Quick AI Chat and **Attach Files…** in AI Chat Actions accept up to ten local files.
 UTF-8 and BOM-marked UTF-16 documents (including SVG source) and PDF text are read locally; scanned PDFs use Vision. Raster images are downsampled to 1568 pixels and sent as actual PNG images, including images with no text. OpenRouter receives image content blocks; Codex receives temporary image files removed after the request; Claude receives structured image input. Failed files are named explicitly, while accepted files remain attached. A message is limited to 10 files and 20 MB. Inputs and
@@ -502,7 +451,7 @@ also pin their conversation.
 ## AI settings organization
 
 Settings groups are Multiple Providers (OpenRouter key, Claude CLI, Codex CLI), Chat (model,
-Thinking effort and Web Search), Commands, and MCP. There is no surface toggle.
+Thinking effort and Web Search) and Commands. There is no surface toggle.
 Quick Chat uses Enter to submit; its paperclip is on the right and the send arrow is removed.
 
 Attachment staging follows Tinycast's approach of named refusals and bounded native images
@@ -519,7 +468,7 @@ History capsules use the solid Quick AI backdrop token. Selecting a capsule shar
 
 Keyboard-selected history capsules use a contrasting fill and a 2.5-point bright outline, with a 120 ms color transition and no change in size or position. Reduce Motion disables the selection transition.
 
-Quick AI user bubbles use opaque white with dark text against the black surface, in both system appearances. Command symbols and attachment labels use the same dark text with secondary emphasis. History, New Chat and Close retain their active native glass appearance when the window loses focus; this appearance override does not claim keyboard focus.
+Quick AI user bubbles use opaque white with dark text against the black surface, in both system appearances. Command symbols and attachment labels use the same dark text with secondary emphasis. History, New Chat and Close retain their active native glass appearance when the window loses focus; this appearance override does not claim keyboard focus. The panel's hosting view accepts the first mouse click, so these buttons and the composer's controls act on one click even after another app's window has taken key status; the click re-keys the panel without activating Spotter.
 
 Every normal summon starts with the compact, non-resizable composer. More than 60 seconds after closing, Quick AI starts a fresh conversation; within 60 seconds it retains the current session context and draft until the next send or history selection. Old conversations and their drafts remain accessible through history; explicit session or AI-command opens bypass this timeout and expand their selected session. Elapsed time alone never resets a visible conversation or cancels a reply.
 
@@ -529,7 +478,7 @@ Vertical wheel events over rendered answers and selectable message text route to
 
 Grammar Check also renders legacy JSON replies with `corrected` and `issues`, or JSON issue blocks after corrected prose, as readable text and change explanations. String issues and the legacy `original`/`suggestion`/`message` and `original`/`correction`/`reason` fields are supported. Invalid, incomplete or unfamiliar structures retain the raw Markdown fallback. Ordinary chats keep JSON code blocks unchanged. Stored replies and user-edited prompts are never rewritten.
 
-The compact composer has no History button. Up opens all history sessions above it; Up/Down selects a pill and Enter opens it without submitting the draft. Escape closes the picker. The viewport shows at most ten pills and scrolls to the keyboard selection. In expanded chat, History collapses the current conversation into the bottom pill and displays the other conversations above it, sharing the same surface transition as opening a pill. IME composition and modified text-navigation keys retain their native handling.
+The compact composer has no History button. Up opens the remembered conversations (ten at most) above it; Up/Down selects a pill and Enter opens it without submitting the draft. Escape closes the picker. The viewport shows at most ten pills and scrolls to the keyboard selection. In expanded chat, History collapses the current conversation into the bottom pill and displays the other conversations above it, sharing the same surface transition as opening a pill. IME composition and modified text-navigation keys retain their native handling.
 
 AI Command user bubbles place a symbol-and-name capsule on their first line, above the selected text. Shipped command display names are Grammar Check, Definition, Fix Text and Pronunciation; custom commands retain their full names. The capsule uses the bubble's dark text, and stored prompts remain unchanged.
 
@@ -572,7 +521,7 @@ Only catalogued levels appear: OpenRouter's `reasoning.supported_efforts`, Codex
 Claude CLI now offers its reported models alongside Use CLI Default. Codex Use CLI Default does not
 advertise effort because it does not identify a concrete catalog model. Missing or malformed
 capabilities produce no effort picker. Unknown saved levels are omitted at dispatch rather than sent.
-The Claude catalog probe sends no user prompt, disables MCP and hooks, does not persist a session,
+The Claude catalog probe sends no user prompt, disables the CLI's own configured servers and hooks, does not persist a session,
 and bounds output and process lifetime. Catalogs remain device-local and in memory.
 
 `OpenRouterStore.chatEffort`, `AICommand.effort` and `AIChatSession.selectedEffort` carry the choice
@@ -580,7 +529,7 @@ through Settings, commands and conversation history. They ride the existing trus
 records. A conversation retains its first selected pair on follow-ups. Fix Text uses its explicit
 pair or the chat pair without creating a session.
 
-OpenRouter streaming and every MCP round send `reasoning: {effort: ...}` only when offered by the
+OpenRouter streaming sends `reasoning: {effort: ...}` only when offered by the
 catalog. An explicit override refreshes an absent/expired catalog under the existing API-key gate;
 key changes and cancellation are checked before sending the prompt. Model Default adds no catalog
 request. Codex gets a per-invocation `-c model_reasoning_effort="..."`; Claude gets `--effort`.

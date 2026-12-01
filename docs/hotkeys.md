@@ -66,6 +66,17 @@ keystroke rather than leaving the chord stuck on. Only a session switch (another
 keyboard) and a key change drop the hold outright. A hold adopted mid-press this way can never fire
 Quick Press, since nothing is known about what happened while the tap was off.
 
+## An unbound Hyper combo keeps the key's own modifier
+
+When the Hyper key is a right-side modifier, only combos Spotter acts on get the chord. On each key
+press during a hold, the tap asks `HotKeyManager.claimsHyperCombo` whether the ⌃⌥(⇧)⌘ combo is a live
+Carbon registration; if not, the event passes through untouched, so Right ⌘ + ↵ reaches the
+frontmost app as plain ⌘↵. The pure `HyperKeyComboRouter` remembers each key's route so its repeats
+and release follow its press. While a recorder is capturing every combo is claimed, since an unbound
+combo is exactly what it records. Modifier `flagsChanged` events still carry the chord. Caps Lock
+stays a full Hyper key: it has no ordinary modifier to fall back to, so its combos always get the
+chord for any app that listens for them.
+
 The subsystem logs to Diagnostics under `hyper-key`: tap installed, tap creation refused for a
 missing Accessibility grant, the grant being revoked under a live tap, either kind of system
 disable, each re-enable, and a hold corrected from ground truth. Those are lifecycle transitions

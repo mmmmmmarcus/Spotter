@@ -18,7 +18,6 @@ final class QuickAIChatController: NSObject, ObservableObject, NSWindowDelegate 
     private var newDraft = ""
     private var newAttachments: [AIChatMessage.Attachment] = []
     private let chat: AIChatStore
-    private let tools: AIToolStore
     private let router: OpenRouterStore
     private let showSettings: () -> Void
     private let now: () -> TimeInterval
@@ -35,10 +34,9 @@ final class QuickAIChatController: NSObject, ObservableObject, NSWindowDelegate 
     private var replyObservation: AnyCancellable?
     @Published private(set) var hasReceivedReply = false
 
-    init(chat: AIChatStore, tools: AIToolStore, router: OpenRouterStore, showSettings: @escaping () -> Void,
+    init(chat: AIChatStore, router: OpenRouterStore, showSettings: @escaping () -> Void,
          now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.chat = chat
-        self.tools = tools
         self.router = router
         self.showSettings = showSettings
         self.now = now
@@ -46,6 +44,10 @@ final class QuickAIChatController: NSObject, ObservableObject, NSWindowDelegate 
         sessionsObservation = chat.$sessions.sink { [weak self] sessions in
             guard let self else { return }
             if showsHistory { DispatchQueue.main.async { [weak self] in self?.resize() } }
+            // A conversation the history cap forgot takes its unsent draft with it.
+            let liveIDs = Set(sessions.map(\.id))
+            drafts = drafts.filter { liveIDs.contains($0.key) }
+            attachments = attachments.filter { liveIDs.contains($0.key) }
             guard let sessionID else { return }
             guard let session = sessions.first(where: { $0.id == sessionID }) else {
                 drafts[sessionID] = nil
@@ -414,7 +416,7 @@ final class QuickAIChatController: NSObject, ObservableObject, NSWindowDelegate 
 
     private func ensurePanel() -> QuickAIChatPanel {
         if let panel { return panel }
-        let view = QuickAIChatView(controller: self, chat: chat, tools: tools, router: router)
+        let view = QuickAIChatView(controller: self, chat: chat, router: router)
         let panel = QuickAIChatPanel(rootView: view,
             size: CGSize(width: bodyWidth, height: bodyHeight),
             cornerRadius: Theme.Radius.panel)

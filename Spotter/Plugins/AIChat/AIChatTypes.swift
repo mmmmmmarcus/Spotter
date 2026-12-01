@@ -119,7 +119,7 @@ struct AIChatSession: Identifiable, Equatable, Codable, Sendable {
         return messages.last(where: { $0.role == .assistant && $0.legacyModel != nil })?.legacyModel
     }
 
-    var title: String { titleOverride ?? AIChatEngine.sessionTitle(for: messages) }
+    var title: String { AIChatEngine.sessionTitle(for: messages, commandLabel: titleOverride) }
 
     var historyCommandSymbol: String? {
         if let command = messages.first(where: { $0.commandInput != nil })?.commandInput {
@@ -219,17 +219,45 @@ enum AIChatEngine {
         sessions.filter { !$0.messages.isEmpty }.sorted { $0.startedAt > $1.startedAt }
     }
 
+    /// How many conversations with messages Spotter remembers; older ones are forgotten for good.
+    static let historyLimit = 10
+
+    /// The sessions surviving the cap in original order: protected ones first, then the newest by `startedAt`; blank sessions never count.
+    static func retainedSessions(
+        _ sessions: [AIChatSession], protecting protected: Set<UUID>, limit: Int = historyLimit
+    ) -> [AIChatSession] {
+        let conversations = sessions.filter { !$0.messages.isEmpty }
+        guard conversations.count > limit else { return sessions }
+        let pinned = conversations.filter { protected.contains($0.id) }
+        let recent = conversations.enumerated()
+            .filter { !protected.contains($0.element.id) }
+            .sorted { ($0.element.startedAt, $0.offset) > ($1.element.startedAt, $1.offset) }
+            .prefix(max(0, limit - pinned.count))
+        let kept = Set(pinned.map(\.id) + recent.map(\.element.id))
+        return sessions.filter { $0.messages.isEmpty || kept.contains($0.id) }
+    }
+
     /// A session's menu title: its first user turn, whitespace collapsed and capped — the same
     /// derive-don't-ask rule Notes uses for titles.
     static func sessionTitle(for messages: [AIChatMessage], limit: Int = 40) -> String {
-        guard
-            let first = messages.first(where: { $0.role == .user })?.text
-                .split(whereSeparator: \.isWhitespace)
-                .joined(separator: " "),
-            !first.isEmpty
-        else { return untitledSessionTitle }
-        guard first.count > limit else { return first }
-        return String(first.prefix(limit)).trimmingCharacters(in: .whitespaces) + "…"
+        guard let first = messages.first(where: { $0.role == .user })?.text,
+            let title = condensed(first, limit: limit) else { return untitledSessionTitle }
+        return title
+    }
+
+    /// A command conversation reads "Command: selection…"; a legacy one with no recorded selection keeps its label alone.
+    static func sessionTitle(for messages: [AIChatMessage], commandLabel: String?, limit: Int = 40) -> String {
+        let input = messages.first(where: { $0.role == .user })?.commandInput
+        guard let label = commandLabel ?? input?.displayName else { return sessionTitle(for: messages, limit: limit) }
+        guard let selection = input.flatMap({ condensed($0.text, limit: limit) }) else { return label }
+        return "\(label): \(selection)"
+    }
+
+    private static func condensed(_ text: String, limit: Int) -> String? {
+        let collapsed = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !collapsed.isEmpty else { return nil }
+        guard collapsed.count > limit else { return collapsed }
+        return String(collapsed.prefix(limit)).trimmingCharacters(in: .whitespaces) + "…"
     }
 
     /// Newest turns that fit a character budget, oldest dropped first. The latest message always

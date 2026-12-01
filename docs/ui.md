@@ -15,7 +15,7 @@ OS behind-window blur under a scrim — there is no gray chrome. Everything on t
 fixed alpha ramp, white over the dark surface and black over the light one. The header and bottom bar
 **float over the list as fully transparent overlays**; there are no hard-edged bars, strips, or
 dividers. Rows don't clip under the bars, they **dissolve**: a scroll-driven gradient mask ghosts them
-as they pass beneath. Floating controls (the action pill, the menu circle, popover menus) are
+as they pass beneath. Floating controls (the action pill, popover menus) are
 **Liquid Glass**. The app follows the system appearance.
 
 Five load-bearing ideas, in priority order:
@@ -163,7 +163,7 @@ appearances.
 - **The results layer fills the whole panel.** The header and bottom bar attach via `.safeAreaInset(edge: .top/.bottom)` as transparent overlays that float _over_ the list. The top inset carries `headerContentGap 10` of spacing so the results clear the search row; the gap is the inset's spacing rather than part of `headerHeight`, which would grow the compact bar and move the window anchor. The list underlaps them and dissolves at the edges.
 - **Header** (`headerHeight 44`): a **mode glyph** _or_ a back chevron, then the plain `TextField` (no border/background). A Tab-cycle stop (Apps, Clipboard, Emoji — see [palette.md](palette.md)) shows its own mode glyph, so the header names the surface you are on rather than offering a way back out of it; clicking it cycles forward, exactly as Tab does. Every mode outside the cycle (Calculator History, Software Update, plugin screens) shows the back chevron instead. Both are bare `headerIcon` glyphs in the fixed `headerIconSlot 22` — no container, no fill — so the search icon keeps aligning horizontally with row content and the field's x never moves between modes. The glyph swap is **instant**: it fires on every Tab, and a transition there reads as lag rather than polish.
 - **Compact keyboard entry:** pressing `↓` in the collapsed launcher expands the results and selects the first row without replacing or defocusing the shared search field.
-- **Bottom bar** (`bottomBarHeight 52`): a menu circle on the left, the action group on the right — both floating glass, no bar background. The action group is one glass `Capsule` holding the primary-action pill (label + `↵`) and the Actions toggle (`⌘K`).
+- **Bottom bar** (`bottomBarHeight 52`): the action group on the right — floating glass, no bar background. The action group is one glass `Capsule` holding the primary-action pill (label + `↵`) and the Actions toggle (`⌘K`).
 
 ---
 
@@ -290,7 +290,7 @@ labels name the destination.
 
 Glass is **only** for floating controls, never the main surface.
 
-- `View.frosted(in:)` = `glassEffect(.regular.interactive().tint(glassFrost), in:)` + `.tint(.clear)` — interactive lensing with a whitish frost tint (`glassFrost`) so the glass reads brighter than clear. Used on the action-group capsule, clipboard type dropdown and the menu circle; tune the frost amount via the `glassFrost` token, not per call site.
+- `View.frosted(in:)` = `glassEffect(.regular.interactive().tint(glassFrost), in:)` + `.tint(.clear)` — interactive lensing with a whitish frost tint (`glassFrost`) so the glass reads brighter than clear. Used on the action-group capsule, and clipboard type dropdown; tune the frost amount via the `glassFrost` token, not per call site.
 - **Menus are in-window overlays, not system popovers.** `.contextMenu`/`NSMenu` stall clicks for seconds inside a `LazyVStack` and spill outside the panel. Use `PopoverMenu` anchored to a bottom corner via `.overlay`, inset `menuInset` (8pt) so its own corner isn't clipped by the panel's.
 - **`PopoverMenu`** uses `glassEffect(.regular, in: RoundedRectangle(menuPanel 16))` with **no hand-tuned shadow** — Tahoe glass carries its own elevation; adding a drop shadow reads heavy and non-native.
 - For *buttons*, use the system styles rather than wrapping a plain button in glass: `.buttonStyle(.glass)`, and `.glassProminent` for the one primary action in a group. `.buttonBorderShape(.circle)`/`.capsule` sets the shape, and a `GlassEffectContainer` with small spacing merges neighbouring glass shapes into one control (the editor's undo/redo pair). The screenshot editor's action bar is the reference — icon-only `Label`s, so one string serves as both tooltip and VoiceOver name, and Copy is the prominent one.
@@ -760,8 +760,6 @@ section switches them back to the palette. Their user bubbles show the `command`
 secondary text color beside the selected input, without the repeated prompt template. Regular
 messages and follow-ups keep their existing text presentation.
 
-AI Chat tool mode adds a collapsible activity list and a Stop control. MCP/Cua settings provide a JSON configuration sheet; configured servers are available without an enable switch. Tool calls use the shared confirmation card with selectable JSON arguments, initially highlighting Cancel; dismissing a tool confirmation cancels that call.
-
 AI Chat Settings has a **Chat** section: a right-aligned **Model** menu, the **Thinking effort** row
 when the model reports levels, and a **Web Search** switch (off by default; its tooltip names the
 per-request search charge). The model catalog reloads each time the pane opens. Replies carry no
@@ -812,7 +810,7 @@ Settings lists each installed extension as its own destination under the exact s
 source-build options live in General. Launcher command artwork is decoded from the extension’s
 image file, rather than represented by the system’s document-type icon.
 
-Quick AI Chat submits with Enter; the right-hand paperclip replaces the send arrow. Stop remains available while waiting. AI command editors group the icon button and name on one row, with a dedicated prompt editor and an inset selection toolbar. Model and shortcut controls use separate right-aligned settings rows; Reset Prompt, Cancel and Save share the footer. The icon button opens a visual grid and an optional validated custom SF Symbol field. MCP settings list servers directly with Add Server, Edit and Delete actions.
+Quick AI Chat submits with Enter; the right-hand paperclip replaces the send arrow. Stop remains available while waiting. AI command editors group the icon button and name on one row, with a dedicated prompt editor and an inset selection toolbar. Model and shortcut controls use separate right-aligned settings rows; Reset Prompt, Cancel and Save share the footer. The icon button opens a visual grid and an optional validated custom SF Symbol field.
 
 Quick Translate uses secondary original text while loading and an overlapping crossfade to the result. Its bottom-left symbol buttons copy the full translation and toggle original-above/translation-below comparison. Word hover highlights linked spans in both texts; the shared scroll region keeps the footer visible.
 

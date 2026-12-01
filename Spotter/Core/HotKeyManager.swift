@@ -131,6 +131,11 @@ final class HotKeyManager: ObservableObject {
         center.register(id: "transient." + id, shortcut: shortcut, onKeyDown: onKeyDown)
     }
 
+    /// Whether a Hyper combo belongs to Spotter: a live binding, or any combo while a recorder is capturing (an unbound combo is exactly what it records).
+    func claimsHyperCombo(_ shortcut: KeyShortcut) -> Bool {
+        recordingAction != nil || center.claims(shortcut)
+    }
+
     func releaseTransientKey(id: String) {
         center.unregister(id: "transient." + id)
     }

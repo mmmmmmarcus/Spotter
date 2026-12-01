@@ -21,7 +21,7 @@ manager — `AppIndex`, `ClipboardStore`, `ClipboardManager`, `QuickClipboardCon
 `AppSettings`, `FavoritesStore`, `VisibilityStore`, `LauncherRankingStore`, `CustomCommandStore`,
 `CalculatorHistoryStore`, `CurrencyRateStore`, `EmojiIndex`, `FrequentEmojiStore`,
 `RunningAppsMonitor`, `WorldClockStore`, `DashboardWidgetsStore`, `KillProcessManager`,
-`OpenRouterStore`, `AIToolStore`, `SelectionToolsManager`, `TranslateManager`, `TextReplacementStore`,
+`OpenRouterStore`, `SelectionToolsManager`, `TranslateManager`, `TextReplacementStore`,
 `TextReplacementManager`, `NoteStore`, `NoteSyncManager`, `QuicklinkStore`, `QuicklinkManager`,
 `WindowMover`,
 `ScreenshotManager`, `BackgroundTaskStore`, `UpdateStore`, `CommandHUD`,
@@ -178,7 +178,7 @@ registration switches between the shared installation list and extension runtime
 
 QuickAIChatController owns the sole chat surface, its sidebar visibility, selected session and
 per-session in-memory drafts/attachments. PaletteMode no longer includes AI Chat. Launcher AI
-fallbacks and background tasks route to the floating controller; MCP confirmation stays in Palette.
+fallbacks and background tasks route to the floating controller.
 
 The reply renderer uses checked-in JavaScript resources through an isolated nonpersistent WebKit
 view; its native bridge handles only content height, explicit link navigation, copy and internal

@@ -9,7 +9,6 @@ final class AIChatStore: ObservableObject {
     @Published private(set) var requests = AIChatRequestLedger()
     private let openRouter: OpenRouterStore
     private let localAI: LocalAIStore
-    private let tools: AIToolStore
     private var task: Task<Void, Never>?
     private var cancelSpelling: (() -> Void)?
     @Published private(set) var streamingReply: AIChatMessage?
@@ -24,10 +23,9 @@ final class AIChatStore: ObservableObject {
     var onRequestFinished: ((UUID, UUID, Bool, String) -> Void)?
     var onRequestCancelled: ((UUID) -> Void)?
 
-    init(openRouter: OpenRouterStore, localAI: LocalAIStore, tools: AIToolStore) {
+    init(openRouter: OpenRouterStore, localAI: LocalAIStore) {
         self.openRouter = openRouter
         self.localAI = localAI
-        self.tools = tools
         let first = AIChatSession()
         sessions = [first]
         currentID = first.id
@@ -104,7 +102,7 @@ final class AIChatStore: ObservableObject {
 
     // MARK: - Sessions
 
-    // Creating a conversation does not discard or change any existing session.
+    // A blank session is not a conversation yet, so creating one never prunes history.
     func createSession() -> UUID {
         let session = AIChatSession()
         sessions.append(session)
@@ -145,12 +143,11 @@ final class AIChatStore: ObservableObject {
         let usable = newSessions.filter { session in
             session.messages.allSatisfy { !$0.text.isEmpty }
         }
-        sessions = usable.isEmpty ? [AIChatSession()] : usable
-        if let newCurrentID, sessions.contains(where: { $0.id == newCurrentID }) {
-            currentID = newCurrentID
-        } else {
-            currentID = sessions.max(by: { $0.startedAt < $1.startedAt })!.id
-        }
+        let incomingID = newCurrentID.flatMap { id in usable.contains { $0.id == id } ? id : nil }
+        // The conversation open on this Mac survives a restore that still carries it, whatever its age.
+        let kept = AIChatEngine.retainedSessions(usable, protecting: Set([incomingID, currentID].compactMap { $0 }))
+        sessions = kept.isEmpty ? [AIChatSession()] : kept
+        currentID = incomingID ?? sessions.max(by: { $0.startedAt < $1.startedAt })!.id
         requests = AIChatRequestLedger()
         return true
     }
@@ -160,7 +157,7 @@ final class AIChatStore: ObservableObject {
     /// Appends the turn and asks. A conversation keeps the pair its first turn used; otherwise an explicit
     /// `model` (an AI command's) wins over the chat model chosen in Settings.
     @discardableResult
-    func send(_ text: String, model: String? = nil, effort: String? = nil, allowsTools: Bool = true,
+    func send(_ text: String, model: String? = nil, effort: String? = nil,
         sessionID: UUID? = nil, commandInput: AIChatMessage.CommandInput? = nil,
         attachments suppliedAttachments: [AIChatMessage.Attachment]? = nil) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -184,7 +181,6 @@ final class AIChatStore: ObservableObject {
             sessions[index].selectedModel = choice.model
             sessions[index].selectedEffort = choice.effort
         }
-        let usesTools = allowsTools && tools.isConfigured
         pendingReply = ""
         streamingReply = nil
         replyID = UUID()
@@ -212,9 +208,6 @@ final class AIChatStore: ObservableObject {
                 }
                 if LocalAIModel.resolve(choice.model) != nil {
                     try await localAI.chat(messages: turns, modelID: choice.model, webSearch: requestWebSearch, images: window.flatMap { $0.attachments.compactMap(\.imageData) }, effort: choice.effort, onDelta: receive)
-                } else if usesTools {
-                    try await tools.run(messages: turns, model: choice.model, webSearch: requestWebSearch,
-                        sessionID: sessionID, router: openRouter, imageDataURLs: imageDataURLs, effort: choice.effort, onText: receive)
                 } else {
                     try await openRouter.chat(messages: turns, model: choice.model, webSearch: requestWebSearch, imageDataURLs: imageDataURLs, effort: choice.effort, onDelta: receive)
                 }
@@ -294,7 +287,7 @@ final class AIChatStore: ObservableObject {
         _ = send(
             command.rendered(selection: selection),
             model: choice.model, effort: choice.effort,
-            allowsTools: false, sessionID: session.id,
+            sessionID: session.id,
             commandInput: .init(name: command.name, text: selection, symbol: command.systemImage))
         return session.id
     }
@@ -317,7 +310,6 @@ final class AIChatStore: ObservableObject {
     /// Stops the in-flight request; the sent turn stays so the user can see what went unanswered.
     func stop() {
         task?.cancel()
-        tools.stop()
         if let sessionID = waitingSessionID { commitStream(to: sessionID) }
         task = nil
         if let backgroundTaskID { onRequestCancelled?(backgroundTaskID) }
@@ -331,6 +323,18 @@ final class AIChatStore: ObservableObject {
     private func append(_ message: AIChatMessage, to sessionID: UUID) {
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         sessions[index].messages.append(message)
+        if sessions[index].messages.count == 1 { pruneHistory() }
+    }
+
+    // A session only becomes a conversation with its first turn, so that and a restore are where the set grows.
+    private func pruneHistory() {
+        let protected = Set([currentID, waitingSessionID].compactMap { $0 })
+        let kept = AIChatEngine.retainedSessions(sessions, protecting: protected)
+        guard kept.count != sessions.count else { return }
+        let keptIDs = Set(kept.map(\.id))
+        let removedIDs = sessions.map(\.id).filter { !keptIDs.contains($0) }
+        sessions = kept
+        for id in removedIDs { requests.remove(sessionID: id) }
     }
 
     private func publishReveal() {

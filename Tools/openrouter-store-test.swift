@@ -162,9 +162,6 @@ private struct OpenRouterStoreTests {
         reset(data: stream)
         try await store.chat(messages: [], model: "vendor/reasoning") { _ in }
         check(try capturedBody()["reasoning"] == nil, "model default omits the reasoning parameter")
-        reset(data: Data(#"{"choices":[{"message":{"content":"Done"},"finish_reason":"stop"}]}"#.utf8))
-        _ = try await store.toolTurn(messages: [], tools: [], model: "vendor/reasoning", webSearch: false, effort: "low")
-        check((try capturedBody()["reasoning"] as? [String: String])?["effort"] == "low", "MCP request uses the same reasoning contract")
         let fresh = OpenRouterStore(defaults: defaults, session: session)
         reset(data: catalog, delay: 0.1)
         let pending = Task { try await fresh.chat(messages: [], model: "vendor/reasoning", effort: "high") { _ in } }

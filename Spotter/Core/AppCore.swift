@@ -89,8 +89,6 @@ struct PaletteConfirmation {
     let actionTitle: String
     /// Tints the action red. Selection defaults to Cancel either way.
     var isDestructive = true
-    var requestID: UUID? = nil
-    var details: String? = nil
     var onCancel: (() -> Void)? = nil
     let onConfirm: () -> Void
 }
@@ -248,7 +246,6 @@ final class AppCore: ObservableObject {
     /// Deliberately unstarted: the CloudKit engine is kept whole but has no entry point since Notes
     /// moved to a folder of Markdown files. See `NoteSyncManager`.
     let noteSync: NoteSyncManager
-    let aiTools = AIToolStore()
     let aiChat: AIChatStore
     let aiCommands: AICommandStore
     var aiCommandCaptureTask: Task<Void, Never>?
@@ -264,7 +261,7 @@ final class AppCore: ObservableObject {
 
     private lazy var windowController = PaletteWindowController(core: self)
     private lazy var quickClipboard = QuickClipboardController(store: clipboardStore, hotKeys: hotKeys)
-    lazy var quickAIChat = QuickAIChatController(chat: aiChat, tools: aiTools, router: openRouter) { [weak self] in
+    lazy var quickAIChat = QuickAIChatController(chat: aiChat, router: openRouter) { [weak self] in
         self?.showSettings(plugin: .aiChat)
     }
     private lazy var auxWindows = AuxWindowController { [weak self] in
@@ -286,7 +283,7 @@ final class AppCore: ObservableObject {
         self.notes = notes
         noteFolderSync = NoteFolderSyncManager(store: notes)
         noteSync = NoteSyncManager(store: notes)
-        aiChat = AIChatStore(openRouter: openRouter, localAI: localAI, tools: aiTools)
+        aiChat = AIChatStore(openRouter: openRouter, localAI: localAI)
         aiCommands = AICommandStore(legacyRouting: openRouter.legacyRouting)
         quicklinkManager = QuicklinkManager(store: quicklinks)
         textReplacementManager.expandReplacement = { [weak textReplacements] source in
@@ -405,25 +402,6 @@ final class AppCore: ObservableObject {
         }
 
         openRouter.onCredentialsChanged = { [weak self] in self?.aiChat.stop() }
-        aiTools.onConfigurationChanged = { [weak self] in self?.aiChat.stop() }
-        aiTools.onApproval = { [weak self] approval in
-            guard let self else { return }
-            if let sessionID = aiChat.waitingSessionID {
-                if quickAIChat.owns(sessionID) { quickAIChat.hide(restoreFocus: true) }
-            }
-            confirmInPalette(PaletteConfirmation(title: approval.title,
-                message: "Review the arguments. Run this tool on the configured server?",
-                actionTitle: "Run Tool", isDestructive: false, requestID: approval.id, details: approval.arguments,
-                onCancel: { [weak self] in self?.aiTools.resolveApproval(approval.id, allowed: false) }) { [weak self] in
-                    guard let self else { return }
-                    hidePalette(restoreFocus: true)
-                    aiTools.resolveApproval(approval.id, allowed: true)
-                })
-        }
-        aiTools.onApprovalEnded = { [weak self] id in
-            guard let self, palette.confirmation?.requestID == id else { return }
-            palette.confirmation = nil
-        }
         aiChat.onRequestStarted = { [weak self] sessionID, sessionTitle in
             guard let self else { return UUID() }
             // The conversation names the row and the status is the subtitle, so several finished
@@ -487,6 +465,7 @@ final class AppCore: ObservableObject {
             AIChatPlugin.migrateSpellingShortcut(hotKeys: hotKeys)
         }
         // Deliberately keeps running while `hotKeys.recordingAction` pauses Carbon: the recorder relies on the tap's rewritten flags to capture Hyper shortcuts.
+        hyperKeyTap.claimsCombo = { [weak self] in self?.hotKeys.claimsHyperCombo($0) ?? true }
         hyperKeyTap.start(settings: settings)
 
         // First launch has no palette hotkey bound and shows nothing but the menu-bar icon; guide the user once. Marker is written at show-time so it stays one-time even if they Cmd-Q mid-flow.
@@ -780,7 +759,6 @@ final class AppCore: ObservableObject {
     /// `PaletteWindowController` is the only writer: it is the one choke point every summon and
     /// every dismissal passes through, including the click-away that never reaches `hidePalette`.
     func paletteVisibilityDidChange(to visible: Bool) {
-        if !visible, palette.confirmation?.requestID != nil { palette.resolveConfirmation(false) }
         guard isPaletteVisible != visible else { return }
         isPaletteVisible = visible
         clipboardSemanticSearch.search(visible && palette.mode == .clipboard ? palette.query : "")

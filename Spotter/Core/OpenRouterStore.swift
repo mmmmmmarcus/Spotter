@@ -30,7 +30,7 @@ enum OpenRouterError: LocalizedError, Equatable {
 /// on a private cacheless session, re-checked for a key on both sides of every `await`. The key and
 /// the chat model mirror into `SettingsBackup` so they sync between Macs.
 @MainActor
-final class OpenRouterStore: ObservableObject, AIToolModel {
+final class OpenRouterStore: ObservableObject {
     static let provider = "OpenRouter"
     static let providerURL = URL(string: "https://openrouter.ai")!
     private nonisolated static let chatEndpoint = URL(
@@ -276,9 +276,9 @@ final class OpenRouterStore: ObservableObject, AIToolModel {
             model: model,
             messages: messages.enumerated().map { index, message in
                 let images = imageDataURLs[index] ?? []
-                let content: AIJSON = images.isEmpty ? .string(message.content) : .array(
-                    [.object(["type": .string("text"), "text": .string(message.content)])]
-                    + images.map { .object(["type": .string("image_url"), "image_url": .object(["url": .string($0)])]) })
+                let content: ChatRequest.Content = images.isEmpty ? .text(message.content) : .parts(
+                    [.init(type: "text", text: message.content, image_url: nil)]
+                    + images.map { .init(type: "image_url", text: nil, image_url: ["url": $0]) })
                 return .init(role: message.role, content: content)
             },
             max_tokens: min(max(completionLimit, 1), 16_384),
@@ -297,54 +297,6 @@ final class OpenRouterStore: ObservableObject, AIToolModel {
         }
         try Task.checkCancellation()
         guard acceptsReply(for: requestKey) else { throw OpenRouterError.notConfigured }
-    }
-
-    func toolTurn(messages: [AIJSON], tools: [AIToolDefinition], model: String, webSearch: Bool, effort: String? = nil) async throws -> AIToolTurn {
-        guard isReady else { throw OpenRouterError.notConfigured }
-        let key = apiKey
-        let effort = try await resolvedEffort(effort, model: model)
-        guard acceptsReply(for: key) else { throw OpenRouterError.notConfigured }
-        let result = try await Self.fetchToolTurn(messages: messages, tools: tools.map(\.wire),
-            model: model, webSearch: webSearch, effort: effort, key: key, session: requestSession)
-        try Task.checkCancellation()
-        guard acceptsReply(for: key) else { throw OpenRouterError.notConfigured }
-        return result
-    }
-
-    private nonisolated static func fetchToolTurn(messages: [AIJSON], tools: [AIJSON], model: String,
-        webSearch: Bool, effort: String?, key: String, session: URLSession) async throws -> AIToolTurn {
-        var body: [String: AIJSON] = ["model": .string(model), "messages": .array(messages),
-            "max_tokens": .number(Double(maxCompletionTokens)), "stream": .bool(false),
-            "provider": .object(["require_parameters": .bool(true)])]
-        if let effort { body["reasoning"] = .object(["effort": .string(effort)]) }
-        if !tools.isEmpty { body["tools"] = .array(tools); body["tool_choice"] = .string("auto") }
-        if webSearch { body["plugins"] = .array([.object(["id": .string("web"), "max_results": .number(5)])]) }
-        var request = URLRequest(url: chatEndpoint, timeoutInterval: 120)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try AIJSON.object(body).data()
-        let (bytes, response) = try await session.bytes(for: request)
-        defer { bytes.task.cancel() }
-        var data = Data()
-        for try await byte in bytes {
-            try Task.checkCancellation()
-            data.append(byte)
-            guard data.count <= 2_097_152 else { throw OpenRouterStream.Failure.oversized }
-        }
-        guard let http = response as? HTTPURLResponse else { throw OpenRouterError.badResponse }
-        if http.statusCode == 401 || http.statusCode == 403 { throw OpenRouterError.unauthorized }
-        guard http.statusCode == 200 else { throw OpenRouterError.http(http.statusCode, detail: errorDetail(in: data)) }
-        struct Response: Decodable {
-            struct Choice: Decodable { let message: AIToolTurn; let finish_reason: String? }
-            let choices: [Choice]
-        }
-        guard let choice = try JSONDecoder().decode(Response.self, from: data).choices.first,
-            choice.finish_reason != "error", choice.finish_reason != "length",
-            choice.message.content?.isEmpty == false || choice.message.tool_calls?.isEmpty == false else {
-            throw OpenRouterError.badResponse
-        }
-        return choice.message
     }
 
     private func deliver(_ delta: String, for key: String, to callback: @MainActor (String) -> Void) throws {
@@ -388,10 +340,6 @@ final class OpenRouterStore: ObservableObject, AIToolModel {
         guard count > 0 else { throw OpenRouterError.badResponse }
     }
 
-    /// Plenty for palette answers, tiny next to any model's window — the cap exists for the credit
-    /// reservation above, not to truncate.
-    private nonisolated static let maxCompletionTokens = 4_096
-
     /// OpenRouter error bodies carry `{"error": {"message": …}}`; surface it instead of a bare code.
     private nonisolated static func errorDetail(in data: Data) -> String? {
         struct ErrorBody: Decodable {
@@ -411,9 +359,25 @@ final class OpenRouterStore: ObservableObject, AIToolModel {
     }()
 
     private struct ChatRequest: Encodable {
+        enum Content: Encodable {
+            struct Part: Encodable {
+                let type: String
+                let text: String?
+                let image_url: [String: String]?
+            }
+            case text(String), parts([Part])
+
+            func encode(to encoder: Encoder) throws {
+                var value = encoder.singleValueContainer()
+                switch self {
+                case .text(let text): try value.encode(text)
+                case .parts(let parts): try value.encode(parts)
+                }
+            }
+        }
         struct Message: Encodable {
             let role: String
-            let content: AIJSON
+            let content: Content
         }
         struct Plugin: Encodable {
             let id: String

@@ -57,6 +57,11 @@ final class HotKeyCenter {
         if !isPaused { activate(id) }
     }
 
+    /// Whether `shortcut` is live with the system right now — a paused or failed registration doesn't count, since Carbon wouldn't act on it.
+    func claims(_ shortcut: KeyShortcut) -> Bool {
+        entries.values.contains { $0.ref != nil && $0.shortcut == shortcut }
+    }
+
     func unregister(id: String) {
         guard let entry = entries.removeValue(forKey: id) else { return }
         if let ref = entry.ref { UnregisterEventHotKey(ref) }

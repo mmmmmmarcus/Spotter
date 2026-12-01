@@ -195,7 +195,6 @@ None of this travels, and each has its own reason.
 | `raycast-extensions.enabled` | whether this Mac runs third-party JavaScript; on by default, and a file must never change it. |
 | `raycast-extensions.search-paths` | executable search paths describe this Mac's filesystem. |
 | Raycast installed extensions and their stored data (preferences, LocalStorage, caches), and OAuth Keychain tokens | installing runs third-party code, which needs this Mac's own consent; their data and secrets belong to that install. |
-| MCP / Cua tool configuration | device-local by design: servers are local executables and endpoints. |
 | Semantic clipboard search consent, models and vectors | a large model download is consented per Mac; vectors are derived and rebuilt. |
 | `local-ai.executable-paths` | paths to local CLI executables differ per Mac. |
 | The recognized text from images & PDFs | derived and rebuilt by each Mac's indexer; only the preference syncs. |

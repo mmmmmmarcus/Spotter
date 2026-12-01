@@ -163,7 +163,7 @@ method to English" is on, so the query field always starts in an ASCII layout.
 
 ## Menu-open input freeze
 
-While a footer popover menu (⌘K Actions / app menu) is open the search field reads as inert but
+While a footer popover menu (⌘K Actions, or its emoji skin-tone submenu) is open the search field reads as inert but
 **never resigns first responder** — resigning makes the `NSTextField` swap between its field-editor
 and cell rendering, shifting the text / placeholder a point or two, so focus stays put. Input is
 frozen instead:
@@ -201,8 +201,8 @@ silent chord will be one of these cases:
 
 The Actions menu is the one place where the frozen keystrokes are reused rather than dropped, so it
 matches the type-ahead of a native menu. `menuTypeaheadEnabled` gates this **narrower** than
-`menuOpen`: only the Actions menu opts in, so a confirmation card and the app menu still swallow
-arbitrary typing and a reflexive keystroke can never drive them.
+`menuOpen`: only the Actions menu and its skin-tone submenu opt in, so a confirmation card still swallows
+arbitrary typing and a reflexive keystroke can never drive it.
 
 While it is armed, `PalettePanel.sendEvent` routes unmodified alphanumeric keys into
 `PaletteMenuTypeaheadBuffer` instead of the field editor, and Backspace edits that buffer. The live

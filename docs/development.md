@@ -613,16 +613,6 @@ region selection and Tab guards without posting input, recording the screen or w
 The harness is included in `scripts/test-all.sh`.
 
 
-The MCP/Cua experiment has an isolated harness using local fixture processes and HTTP servers. It
-also covers missing-driver streaming fallback, isolated discovery failures, partial catalogs and
-revocation during discovery or streaming. It never reads the desktop or contacts OpenRouter:
-
-```bash
-swiftc -swift-version 6 Spotter/Plugins/AIChat/AIToolTypes.swift \
-    Spotter/Plugins/AIChat/AIMCPConnection.swift Spotter/Plugins/AIChat/AIToolStore.swift \
-    Spotter/Core/ProcessPipe.swift Tools/ai-tools-test.swift -o /tmp/ai-tools-test && /tmp/ai-tools-test
-```
-
 ### SF Symbols CLI
 
 `Tools/sf-symbols-test.swift` compiles the real catalog decoder, process transport and observable
@@ -710,10 +700,9 @@ identity and JSON round trips, preservation of customizations, and built-in rese
 
 Reasoning-effort regression coverage lives in the existing AI harnesses: `ai-chat` validates catalog
 capabilities and backward-compatible command records; `openrouter-store` verifies the chat pair, streamed
-and MCP request bodies, and revocation during catalog discovery; `quick-ai-chat` checks session
+request bodies, and revocation during catalog discovery; `quick-ai-chat` checks session
 persistence, follow-ups and direct spelling dispatch; `local-ai` exercises real temporary CLI
-processes, capability discovery and literal arguments with attachments and search; `ai-tools` pins
-the effort across multiple tool rounds. These tests do not invoke a paid model or require UI driving.
+processes, capability discovery and literal arguments with attachments and search. These tests do not invoke a paid model or require UI driving.
 
 `selected-text-capture` also tests inline spelling progress, UTF-16 replacement ranges, guarded
 restoration after cancellation/focus changes, stale-edit rejection and native rich-text preservation.

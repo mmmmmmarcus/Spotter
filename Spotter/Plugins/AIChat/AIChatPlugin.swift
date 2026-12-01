@@ -40,7 +40,7 @@ enum AIChatPlugin {
                 id: .aiChat,
                 name: "AI Chat & Command",
                 summary:
-                    "Chat through OpenRouter, use MCP and Cua tools, or define, proofread and pronounce selected text.",
+                    "Chat through OpenRouter, or define, proofread and pronounce selected text.",
                 systemImage: "sparkles",
                 tint: .purple,
                 settingsPlacement: .system),

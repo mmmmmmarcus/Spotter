@@ -90,6 +90,45 @@ struct AIChatTests {
             AIChatEngine.historySessions([olderSession, blankSession, newerSession]).map(\.id)
                 == [newerSession.id, olderSession.id])
 
+        func conversations(_ count: Int) -> [AIChatSession] {
+            (1...count).map {
+                AIChatSession(messages: [message(.user, "Turn \($0)")], startedAt: Date(timeIntervalSince1970: Double($0)))
+            }
+        }
+        check("history cap is ten conversations", AIChatEngine.historyLimit == 10)
+        let atCap = conversations(10)
+        check("ten conversations are left unchanged",
+            AIChatEngine.retainedSessions(atCap, protecting: []) == atCap)
+        check("no sessions stay no sessions", AIChatEngine.retainedSessions([], protecting: []).isEmpty)
+        let overCap = conversations(13)
+        check("over the cap keeps the ten most recent in their original order",
+            AIChatEngine.retainedSessions(overCap, protecting: []) == Array(overCap.suffix(10)))
+        check("recency is the start date, not the array position",
+            AIChatEngine.retainedSessions(overCap.reversed(), protecting: []) == Array(overCap.suffix(10).reversed()))
+        let oldestCurrent = AIChatEngine.retainedSessions(overCap, protecting: [overCap[0].id])
+        check("the current session survives as the oldest and takes one of the ten slots",
+            oldestCurrent == [overCap[0]] + overCap.suffix(9))
+        let currentAndWaiting = AIChatEngine.retainedSessions(overCap, protecting: [overCap[0].id, overCap[1].id])
+        check("the current and the replying session are both kept",
+            currentAndWaiting == Array(overCap.prefix(2)) + overCap.suffix(8))
+        check("a protected recent session costs no extra slot",
+            AIChatEngine.retainedSessions(overCap, protecting: [overCap[12].id]) == Array(overCap.suffix(10)))
+        let blankCurrent = AIChatSession(startedAt: Date(timeIntervalSince1970: 0))
+        let blankOther = AIChatSession(startedAt: Date(timeIntervalSince1970: 99))
+        check("blank sessions never consume the cap",
+            AIChatEngine.retainedSessions([blankCurrent] + atCap + [blankOther], protecting: [blankCurrent.id])
+                == [blankCurrent] + atCap + [blankOther])
+        check("a blank current session is kept while the eleventh conversation goes",
+            AIChatEngine.retainedSessions([blankCurrent] + overCap, protecting: [blankCurrent.id])
+                == [blankCurrent] + overCap.suffix(10))
+        check("an unknown protected id changes nothing",
+            AIChatEngine.retainedSessions(overCap, protecting: [UUID()]) == Array(overCap.suffix(10)))
+        let sameInstant = (0..<12).map { _ in
+            AIChatSession(messages: [message(.user, "Same")], startedAt: Date(timeIntervalSince1970: 5))
+        }
+        check("equal start dates keep the later-listed conversations",
+            AIChatEngine.retainedSessions(sameInstant, protecting: []) == Array(sameInstant.suffix(10)))
+
         check("empty transcript stays empty", AIChatEngine.transcriptWindow([]).isEmpty)
 
         let short = [
@@ -172,6 +211,26 @@ struct AIChatTests {
         check(
             "a conversation with no user turn falls back to the untitled name",
             AIChatSession().title == AIChatEngine.untitledSessionTitle)
+        let grammarInput = AIChatMessage.CommandInput(name: "Check Selected Text Grammar",
+            text: "  Transcribe the\n meeting   notes into a tidy summary for the whole team ")
+        let grammarTurn = AIChatMessage(role: .user, text: "Rendered prompt", commandInput: grammarInput)
+        let grammarTitle = AIChatSession(messages: [grammarTurn], titleOverride: "Grammar Check").title
+        check("a command conversation titles itself with the command and its selection",
+            grammarTitle.hasPrefix("Grammar Check: Transcribe the meeting notes") && grammarTitle.hasSuffix("…"))
+        check("the selection part is capped and collapsed",
+            grammarTitle.count <= "Grammar Check: ".count + 41 && !grammarTitle.contains("  "))
+        check("a short selection is shown whole",
+            AIChatSession(messages: [AIChatMessage(role: .user, text: "p",
+                commandInput: .init(name: "Define Selected Text", text: "serendipity"))], titleOverride: "Definition").title
+                == "Definition: serendipity")
+        check("without an override the command input names the label",
+            AIChatSession(messages: [AIChatMessage(role: .user, text: "p",
+                commandInput: .init(name: "Explain", text: "this"))]).title == "Explain: this")
+        check("a command conversation with a blank selection keeps the label alone",
+            AIChatSession(messages: [AIChatMessage(role: .user, text: "p",
+                commandInput: .init(name: "Explain", text: " \n "))], titleOverride: "Explain").title == "Explain")
+        check("a command conversation before its first turn reads the label",
+            AIChatSession(titleOverride: "Grammar Check").title == "Grammar Check")
 
         // The background-task row's subtitle uses this vocabulary and nothing else.
         check(

@@ -67,6 +67,7 @@ struct DoubleTapDetectorTests {
         hyperKeyQuickPress()
         hyperKeyFallback()
         hyperKeyChord()
+        hyperKeyComboRouting()
 
         print("\(passes) passed, \(failures) failed")
         if failures > 0 { exit(1) }
@@ -510,5 +511,35 @@ struct DoubleTapDetectorTests {
                 ownMask: nil, isCapsLock: true, masks: masks, includesShift: true)
                 == masks.alphaShift,
             "Caps Lock's own latch bit is always scrubbed")
+    }
+
+    // MARK: - Hyper key: unbound combos keep the physical modifier
+
+    static func hyperKeyComboRouting() {
+        let returnKey = 36
+        let aKey = 0
+        var router = HyperKeyComboRouter()
+
+        expect(
+            router.keyDown(returnKey, isAutorepeat: false) { false } == .passthrough,
+            "a combo Spotter doesn't bind passes through with the key's own modifier")
+        expect(
+            router.keyDown(returnKey, isAutorepeat: true) { true } == .passthrough,
+            "a repeat follows its press, never re-asking the bindings")
+        expect(router.keyUp(returnKey) == .passthrough, "the release follows its press")
+        expect(router.passthroughKeys.isEmpty, "a released key leaves nothing behind")
+
+        expect(
+            router.keyDown(aKey, isAutorepeat: false) { true } == .hyper,
+            "a bound combo gets the Hyper chord")
+        expect(
+            router.keyDown(aKey, isAutorepeat: true) { false } == .hyper,
+            "a bound combo's repeats keep the chord")
+        expect(router.keyUp(aKey) == .hyper, "a bound combo's release keeps the chord")
+
+        _ = router.keyDown(returnKey, isAutorepeat: false) { false }
+        router.reset()
+        expect(router.passthroughKeys.isEmpty, "ending the hold forgets every routed key")
+        expect(router.keyUp(returnKey) == .hyper, "a release from before the reset is not remembered")
     }
 }

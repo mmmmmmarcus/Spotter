@@ -123,6 +123,12 @@ final class HyperKeyTap: ObservableObject {
     /// The pure hold state machine; this class contributes only the clock and the CGEvent plumbing.
     private var hold = HyperKeyHoldMachine(deviceBit: nil)
 
+    /// Which keys pressed during the current hold pass through with the physical key's own modifier instead of the chord.
+    private var router = HyperKeyComboRouter()
+
+    /// Whether Spotter would act on a Hyper combo (a live binding, or a recorder capturing one); unset reads as claimed, which is the always-chord behaviour.
+    var claimsCombo: (@MainActor (KeyShortcut) -> Bool)?
+
     /// `systemUptime` is monotonic, so a wall-clock adjustment can't turn a hold into a Quick Press.
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
@@ -203,7 +209,27 @@ final class HyperKeyTap: ObservableObject {
         guard hold.isHeld else { return .pass }
         // Any other key or modifier going down while Hyper is held makes this a combo, not a tap.
         if type == .keyDown || type == .flagsChanged { hold.noteOtherKeyPressed() }
-        return .rewrite(flags: hyperized(flagsRaw))
+        let hyperFlags = hyperized(flagsRaw)
+        // Caps Lock has no ordinary meaning to fall back to, so it stays a full Hyper key; a real modifier keeps its own job for combos Spotter doesn't bind.
+        guard key.deviceBit != nil, type == .keyDown || type == .keyUp else {
+            return .rewrite(flags: hyperFlags)
+        }
+        let route =
+            type == .keyDown
+            ? router.keyDown(keyCode, isAutorepeat: isAutorepeat) {
+                isClaimed(keyCode: keyCode, flagsRaw: hyperFlags)
+            }
+            : router.keyUp(keyCode)
+        return route == .hyper ? .rewrite(flags: hyperFlags) : .pass
+    }
+
+    private func isClaimed(keyCode: Int, flagsRaw: UInt64) -> Bool {
+        guard let claimsCombo else { return true }
+        // CGEventFlags and NSEvent.ModifierFlags share the ⌃⌥⇧⌘ bit values.
+        let flags = NSEvent.ModifierFlags(rawValue: UInt(flagsRaw))
+        return claimsCombo(
+            KeyShortcut(
+                carbonKeyCode: keyCode, carbonModifiers: KeyShortcut.carbonModifiers(from: flags)))
     }
 
     private func decideHyperKeyEvent(
@@ -235,6 +261,7 @@ final class HyperKeyTap: ObservableObject {
         let keyCode: Int64? = swapKeyCode ? Int64(kVK_Control) : nil
         let outcome = hold.modifierTransition(flagsRaw: flagsRaw, at: now)
         applyHold(outcome)
+        if !outcome.isHeld { router.reset() }
         if outcome.isHeld {
             return .rewrite(flags: hyperized(flagsRaw), keyCode: keyCode)
         }
@@ -340,6 +367,7 @@ final class HyperKeyTap: ObservableObject {
 
     private func tearDownTap() {
         hold.cancel()
+        router.reset()
         if let runLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
             self.runLoopSource = nil
@@ -397,6 +425,7 @@ final class HyperKeyTap: ObservableObject {
 
     private func sessionDidResign() {
         hold.cancel()
+        router.reset()
         if let tapPort { CGEvent.tapEnable(tap: tapPort, enable: false) }
     }
 
