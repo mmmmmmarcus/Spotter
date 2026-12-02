@@ -334,7 +334,8 @@ run_harness() {
                 Spotter/Plugins/AIChat/AISpellingResponse.swift \
                 Spotter/Plugins/AIChat/AICommand.swift Spotter/Plugins/AIChat/AIChatSelectionPrompts.swift \
                 Spotter/Plugins/AIChat/AIChatStore.swift Spotter/Plugins/AIChat/QuickAIChatLayout.swift \
-                Spotter/Plugins/AIChat/QuickAIChatPanel.swift Spotter/Plugins/AIChat/QuickAIChatController.swift \
+                Spotter/Plugins/AIChat/QuickAIChatPanel.swift Spotter/Plugins/AIChat/AIChatPasteboardContent.swift \
+                Spotter/Plugins/AIChat/QuickAIChatController.swift \
                 Tools/quick-ai-chat-test.swift -o "$output" && "$output"
             ;;
         ai-attachments)

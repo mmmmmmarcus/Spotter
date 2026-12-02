@@ -114,11 +114,11 @@ cannot erase it.
 This is an owner-requested independent floating surface, owned by `AppCore` through
 `QuickAIChatController`. It opens centered near the bottom of the cursor's display, 20 points above
 the visible frame's bottom edge, so a bottom Dock stays clear. One native Regular Liquid Glass
-surface contains a roughly 209-point-wide, 32-point-high composer labelled **Ask Spotter** (one-third
-of the palette width and half its compact height). Return sends. Expansion has two stages: accepting
-the first prompt doubles the width to 418 points and opens a 220-point waiting conversation; the
+surface contains a roughly 314-point-wide, 32-point-high composer labelled **Ask Spotter** (half the
+palette width — 1.5 × `quickAIWidth`, owner decision, Dec 2026 — and half its compact height). Return
+sends. Expansion has two stages: accepting the first prompt widens it to 418 points (`quickAIWidth * 2`) and opens a 220-point waiting conversation; the
 first nonempty assistant text expands directly to the final 475-point height. Further tokens and
-follow-ups scroll without changing the size. New Chat restores the 209-point compact width when history is closed. Closing
+follow-ups scroll without changing the size. New Chat restores the 314-point compact width when history is closed. Closing
 and reopening retains the attained stage. Replies for another session cannot resize this window.
 After a drag, expansion preserves the current horizontal center and bottom position, clamped to fit
 the visible screen. SwiftUI never owns the window frame. Compact glass corners use half-height
@@ -417,6 +417,16 @@ model caches and model-refresh timeouts. See [Codex non-interactive output](http
 The Web Search setting applies on OpenRouter, Codex and Claude alike. A missing or broken CLI fails that request without changing provider.
 
 The paperclip in Quick AI Chat and **Attach Files…** in AI Chat Actions accept up to ten local files.
+Files can also be dropped anywhere on the Quick AI Chat panel or pasted with ⌘V, and an image on the
+clipboard with no file behind it (a screenshot, a copied picture) attaches as `Pasted Image.png`.
+`AIChatPasteboardContent` decides what counts: file URLs first, then image data. A paste lets text win
+over an image rendition, since Numbers and Word put both on the clipboard, while a drop lets the image
+win over the URL text a browser drag carries; anything else pastes or drops as ordinary text. The
+composer is an AppKit `NSTextField` (`QuickAIChatComposerField`) rather than a SwiftUI `TextField`
+because SwiftUI requires its own private field editor, which would type a dropped file's path into the
+message; with an AppKit field the panel supplies `QuickAIChatFieldEditor`, which diverts those drops
+and pastes. Reply web views register no drag types, so a drop on the transcript reaches the panel's
+container instead of loading in the web view.
 UTF-8 and BOM-marked UTF-16 documents (including SVG source) and PDF text are read locally; scanned PDFs use Vision. Raster images are downsampled to 1568 pixels and sent as actual PNG images, including images with no text. OpenRouter receives image content blocks; Codex receives temporary image files removed after the request; Claude receives structured image input. Failed files are named explicitly, while accepted files remain attached. A message is limited to 10 files and 20 MB. Inputs and
 extracted content are bounded before being included in the user turn. Attachment names render under
 the user's bubble and the extracted text becomes part of that turn's saved model context.

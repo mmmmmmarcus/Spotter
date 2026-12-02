@@ -20,6 +20,8 @@ final class QuickAIChatController: NSObject, ObservableObject, NSWindowDelegate 
     private let chat: AIChatStore
     private let router: OpenRouterStore
     private let showSettings: () -> Void
+    /// Files or images dropped on or pasted into the panel; injected by `AppCore`, which owns the attachment reader.
+    var attach: ((NSPasteboard, Bool) -> Bool)?
     private let now: () -> TimeInterval
     private var hiddenAt: TimeInterval?
     private var presentsSelectedSession = false
@@ -86,7 +88,7 @@ final class QuickAIChatController: NSObject, ObservableObject, NSWindowDelegate 
     var bodyWidth: CGFloat {
         if isExpanded, let detachedSize { return detachedSize.width }
         return isExpanded || showsHistory ? Theme.Size.quickAIWidth * 2
-            : Theme.Size.quickAIWidth
+            : Theme.Size.quickAICompactWidth
     }
 
     var bodyHeight: CGFloat {
@@ -424,6 +426,9 @@ final class QuickAIChatController: NSObject, ObservableObject, NSWindowDelegate 
         panel.delegate = self
         panel.onHistoryKey = { [weak self] key in self?.handleHistoryKey(key) ?? false }
         panel.onDismiss = { [weak self] in self?.hide() }
+        panel.onAttach = { [weak self] pasteboard, imagesOverText in
+            self?.attach?(pasteboard, imagesOverText) ?? false
+        }
         panel.onDragBegan = { [weak self] in self?.beginUserDrag() }
         panel.onDragEnded = { [weak self, weak panel] moved in
             guard let panel else { return }

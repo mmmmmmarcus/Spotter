@@ -168,7 +168,7 @@ enum BackupActions {
         alert.messageText = "Trust this settings file?"
         alert.informativeText =
             "Spotter will automatically apply future changes from this file. It may contain custom "
-            + "shell commands, global shortcuts, API keys, clipboard history, AI chats and "
+            + "shell commands, global shortcuts, API keys, AI chats and "
             + "other private data, so choose a file that only you control."
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Enable Sync")

@@ -25,10 +25,13 @@ enum ClipboardSemanticModels {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         var hash = SHA256()
-        while let data = try handle.read(upToCount: 4 << 20), !data.isEmpty {
+        // Each chunk is autoreleased; without a per-chunk pool the whole file's chunks (≈860 MB) stay alive until the task ends.
+        while try autoreleasepool(invoking: {
+            guard let data = try handle.read(upToCount: 4 << 20), !data.isEmpty else { return false }
             try Task.checkCancellation()
             hash.update(data: data)
-        }
+            return true
+        }) {}
         return hash.finalize().map { String(format: "%02x", $0) }.joined() == file.sha256
     }
 

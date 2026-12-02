@@ -29,8 +29,7 @@ final class SettingsSyncManager: ObservableObject {
     private var workTask: Task<Void, Never>?
     private var pendingSave = false
     private var pendingReload = false
-    private var savedMetadata: Data?
-    private var savedClipboardRevision: Int64?
+    private var savedSnapshot: Data?
     private var isConnecting = false
     private var connectionTask: Task<Void, Never>?
     private var hasStarted = false
@@ -151,14 +150,14 @@ final class SettingsSyncManager: ObservableObject {
     }
 
     private func join(url: URL, data: Data) async throws {
-        let backup = try await SettingsBackup.decodedOffMain(data)
+        let backup = try await SettingsBackup.decodedOffMain(data).withoutClipboard
         guard let core else { throw CocoaError(.userCancelled) }
         stopWatching()
         await workTask?.value
         try Task.checkCancellation()
         _ = await backup.apply(to: core, mode: .replace, notes: .exclude)
         let captured = try await capture(core: core)
-        let effectiveData = try await captured.backup.encodedOffMain()
+        let effectiveData = captured.data
         try Task.checkCancellation()
         if effectiveData != data { try await io.write(effectiveData, to: url) }
         try Task.checkCancellation()
@@ -175,7 +174,7 @@ final class SettingsSyncManager: ObservableObject {
             stopWatching()
             await workTask?.value
             let captured = try await capture(core: core)
-            let data = try await captured.backup.encodedOffMain()
+            let data = captured.data
             try await io.write(data, to: url)
             try Task.checkCancellation()
             let fingerprint = await CoordinatedFileRevision.fingerprint(data)
@@ -226,7 +225,6 @@ final class SettingsSyncManager: ObservableObject {
             core.favorites.objectWillChange.eraseToAnyPublisher(),
             core.visibility.objectWillChange.eraseToAnyPublisher(),
             core.quicklinks.objectWillChange.eraseToAnyPublisher(),
-            core.clipboardStore.objectWillChange.eraseToAnyPublisher(),
             core.calcHistory.objectWillChange.eraseToAnyPublisher(),
             core.aiChat.$sessions.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             core.aiChat.$currentID.dropFirst().map { _ in () }.eraseToAnyPublisher(),
@@ -238,7 +236,7 @@ final class SettingsSyncManager: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.scheduleSave() }
             .store(in: &cancellables)
-        // Compare the exported metadata before collecting clipboard blobs; device-local defaults are not sync changes.
+        // Device-local defaults are not sync changes: an unchanged snapshot is never rewritten.
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.scheduleSave() }
@@ -246,25 +244,20 @@ final class SettingsSyncManager: ObservableObject {
     }
 
     private struct Capture {
-        var backup: SettingsBackup
-        let metadata: Data
-        let clipboardRevision: Int64
+        let backup: SettingsBackup
+        let data: Data
     }
 
+    /// The whole automatic snapshot. Clipboard history is not in it (owner decision, Dec 2026): its image bytes made every copy re-encode and upload a file of hundreds of MB.
     private func capture(core: AppCore) async throws -> Capture {
         let backup = SettingsBackup.gatherMetadata(from: core)
-        let clipboardRevision = core.clipboardStore.syncRevision
-        let metadata = try await backup.encodedOffMain()
+        let data = try await backup.encodedOffMain()
         try Task.checkCancellation()
-        var captured = Capture(backup: backup, metadata: metadata, clipboardRevision: clipboardRevision)
-        captured.backup.clipboardHistory = await core.clipboardStore.syncSnapshot()
-        try Task.checkCancellation()
-        return captured
+        return Capture(backup: backup, data: data)
     }
 
     private func remember(_ captured: Capture) {
-        savedMetadata = captured.metadata
-        savedClipboardRevision = captured.clipboardRevision
+        savedSnapshot = captured.data
     }
 
     private func scheduleSave() {
@@ -303,14 +296,8 @@ final class SettingsSyncManager: ObservableObject {
     private func saveNow() async {
         guard let core, let fileURL, isEnabled else { return }
         do {
-            var backup = SettingsBackup.gatherMetadata(from: core)
-            let clipboardRevision = core.clipboardStore.syncRevision
-            let metadata = try await backup.encodedOffMain()
-            try Task.checkCancellation()
-            guard metadata != savedMetadata || clipboardRevision != savedClipboardRevision else { return }
-            backup.clipboardHistory = await core.clipboardStore.syncSnapshot()
-            let data = try await backup.encodedOffMain()
-            try Task.checkCancellation()
+            let data = try await capture(core: core).data
+            guard data != savedSnapshot else { return }
             let fingerprint = await CoordinatedFileRevision.fingerprint(data)
             try Task.checkCancellation()
             if revision != fingerprint {
@@ -321,8 +308,7 @@ final class SettingsSyncManager: ObservableObject {
                 revision = fingerprint
                 lastSyncedAt = Date()
             }
-            savedMetadata = metadata
-            savedClipboardRevision = clipboardRevision
+            savedSnapshot = data
             errorMessage = nil
         } catch is CancellationError {
         } catch {
@@ -335,16 +321,10 @@ final class SettingsSyncManager: ObservableObject {
         guard let core, let fileURL, isEnabled else { return }
         // Startup migrations must follow the initial snapshot, or sync immediately restores old defaults.
         defer { if !Task.isCancelled { finishInitialLoad() } }
-        let clipboardBaseline = core.clipboardStore.synchronizationBaseline()
         do {
-            guard let data = try await io.readIfChanged(from: fileURL) else { return }
-            try Task.checkCancellation()
-            let fingerprint = await CoordinatedFileRevision.fingerprint(data)
-            try Task.checkCancellation()
-            guard revision != fingerprint else { return }
-            let backup = try await SettingsBackup.decodedOffMain(data)
+            guard let (fingerprint, backup) = try await readChangedFile(fileURL) else { return }
             let local = try await capture(core: core)
-            let localData = try await local.backup.encodedOffMain()
+            let localRevision = await CoordinatedFileRevision.fingerprint(local.data)
             let changes = try await backup.changes(comparedTo: local.backup)
             try Task.checkCancellation()
             isWorking = true
@@ -352,19 +332,17 @@ final class SettingsSyncManager: ObservableObject {
                 isWorking = false
             }
             _ = await changes.apply(
-                to: core, mode: .replace, notes: .exclude, clipboardBaseline: clipboardBaseline)
+                to: core, mode: .replace, notes: .exclude)
             try Task.checkCancellation()
             let effective = try await capture(core: core)
-            let effectiveData = try await effective.backup.encodedOffMain()
+            let effectiveData = effective.data
+            let effectiveDataRevision = await CoordinatedFileRevision.fingerprint(effectiveData)
             try Task.checkCancellation()
             // Do not fight an older writer when its missing fields leave our effective state unchanged.
-            let shouldWrite = effectiveData != data && effectiveData != localData
+            let shouldWrite = effectiveDataRevision != fingerprint && effectiveDataRevision != localRevision
             if shouldWrite { try await io.write(effectiveData, to: fileURL) }
             try Task.checkCancellation()
-            let effectiveRevision = shouldWrite
-                ? await CoordinatedFileRevision.fingerprint(effectiveData) : fingerprint
-            try Task.checkCancellation()
-            revision = effectiveRevision
+            revision = shouldWrite ? effectiveDataRevision : fingerprint
             remember(effective)
             lastSyncedAt = Date()
             errorMessage = nil
@@ -375,6 +353,16 @@ final class SettingsSyncManager: ObservableObject {
             errorMessage = "Couldn’t read settings: " + error.localizedDescription
             AppLog.error("settings-sync", "Couldn’t read settings: " + error.localizedDescription)
         }
+    }
+
+    /// The decoded file and its revision when it changed since this Mac last saw it; the raw bytes stay inside this call.
+    private func readChangedFile(_ fileURL: URL) async throws -> (CoordinatedFileRevision, SettingsBackup)? {
+        guard let data = try await io.readIfChanged(from: fileURL) else { return nil }
+        try Task.checkCancellation()
+        let fingerprint = await CoordinatedFileRevision.fingerprint(data)
+        try Task.checkCancellation()
+        guard revision != fingerprint else { return nil }
+        return (fingerprint, try await SettingsBackup.decodedOffMain(data).withoutClipboard)
     }
 
     private func startWatching() {
@@ -388,8 +376,7 @@ final class SettingsSyncManager: ObservableObject {
         workTask?.cancel()
         pendingSave = false
         pendingReload = false
-        savedMetadata = nil
-        savedClipboardRevision = nil
+        savedSnapshot = nil
         watcher?.stop()
         watcher = nil
     }

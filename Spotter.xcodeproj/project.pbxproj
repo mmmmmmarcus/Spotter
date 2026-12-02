@@ -85,6 +85,7 @@
 		2989EB81DD3426F15AA0711A /* NoteSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6132946DCF8B0D3F85FF34D0 /* NoteSettingsView.swift */; };
 		29B03DE520683A4B92AFB393 /* FileSearchPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F46CCF775B0F95F371786F0 /* FileSearchPlugin.swift */; };
 		2A3A0D37C6097BADD643C458 /* QuickTranslateController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E57EA1493BACB8DADFE0D75 /* QuickTranslateController.swift */; };
+		2A6DD8A18B763AF31768C37C /* AIChatPasteboardContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A4CA95FFA322B82BB55C491 /* AIChatPasteboardContent.swift */; };
 		2B010F5FD9357CDF4CDCA8F7 /* TextReplacementPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F34DAE1945EA4030F84B8835 /* TextReplacementPlugin.swift */; };
 		2B4F9D37E9833D15ACD74ECF /* PaletteWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0177398BAB230AE2E9BACDAE /* PaletteWindowController.swift */; };
 		2BC09BC8D0D49669D427471C /* SystemCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = E196A0B64D45C449593C4989 /* SystemCommand.swift */; };
@@ -477,6 +478,7 @@
 		183A61AFFD4D20BA651DBEDF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		18C0250A9C13E46D9BDF017F /* WindowDragCursor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowDragCursor.swift; sourceTree = "<group>"; };
 		1A18CE26ED74626325EEAE92 /* DashboardWidgetsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardWidgetsView.swift; sourceTree = "<group>"; };
+		1A4CA95FFA322B82BB55C491 /* AIChatPasteboardContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIChatPasteboardContent.swift; sourceTree = "<group>"; };
 		1A8139F1F6EBF1A87FFC6030 /* CalendarEventDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarEventDetailView.swift; sourceTree = "<group>"; };
 		1B00427B2E9D630317430C72 /* CommandRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandRegistry.swift; sourceTree = "<group>"; };
 		1B2FE77DB304272905A5822B /* ExtensionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionManager.swift; sourceTree = "<group>"; };
@@ -1547,6 +1549,7 @@
 				3469EC34D83907095744F76D /* AIChatAttachmentReader.swift */,
 				15B07FBDC1DC3A09AE58C28E /* AIChatLink.swift */,
 				79F10C04B872D9BA59F6CD9C /* AIChatMarkdownView.swift */,
+				1A4CA95FFA322B82BB55C491 /* AIChatPasteboardContent.swift */,
 				11E71C4DD8183B1A7D86867A /* AIChatPlugin.swift */,
 				EDA11885FB825987E4522773 /* AIChatSelectionPrompts.swift */,
 				F25605AACCC0A309AD18087A /* AIChatSettingsView.swift */,
@@ -1745,6 +1748,7 @@
 				1D057426BA93963B679CAAF4 /* AIChatAttachmentReader.swift in Sources */,
 				352C9C9AC9B1C581E907158C /* AIChatLink.swift in Sources */,
 				10C4DEC087FBDF79A9E7D1D0 /* AIChatMarkdownView.swift in Sources */,
+				2A6DD8A18B763AF31768C37C /* AIChatPasteboardContent.swift in Sources */,
 				5848DB5A8E849BD170C1AC72 /* AIChatPlugin.swift in Sources */,
 				FA99CFBC1AFC8EF45FC0CA9C /* AIChatSelectionPrompts.swift in Sources */,
 				F05C6743A85356D6A3848C3E /* AIChatSettingsView.swift in Sources */,
@@ -2242,7 +2246,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.7.45;
+				MARKETING_VERSION = 1.7.46;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				OTHER_CODE_SIGN_FLAGS = "--timestamp";
@@ -2313,7 +2317,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.7.45;
+				MARKETING_VERSION = 1.7.46;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

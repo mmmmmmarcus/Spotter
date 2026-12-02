@@ -37,6 +37,29 @@ enum AIChatAttachmentReader {
         }.value
     }
 
+    /// Pasted or dropped image data with no file behind it, such as a screenshot on the clipboard; same downsampling and PNG output as an image file.
+    static func readImages(_ images: [Data]) async -> Batch {
+        await Task.detached(priority: .userInitiated) {
+            var batch = Batch()
+            for (index, data) in images.enumerated() {
+                let name = images.count == 1 ? "Pasted Image.png" : "Pasted Image \(index + 1).png"
+                guard index < 10 else {
+                    batch.failures.append("\(name): attachment limit reached.")
+                    continue
+                }
+                guard data.count <= 32 * 1024 * 1024,
+                    let source = CGImageSourceCreateWithData(data as CFData, nil),
+                    let attachment = imageAttachment(source, name: name)
+                else {
+                    batch.failures.append("\(name): unreadable, unsupported, or too large.")
+                    continue
+                }
+                batch.attachments.append(attachment)
+            }
+            return batch
+        }.value
+    }
+
     private nonisolated static func readOne(_ url: URL, characterLimit: Int) -> AIChatMessage.Attachment? {
         guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize), size <= 32 * 1024 * 1024 else {
             return nil
@@ -55,17 +78,8 @@ enum AIChatAttachmentReader {
             return .init(name: url.lastPathComponent, kind: .pdf, content: String(text.prefix(characterLimit)))
         }
         if ["png", "jpg", "jpeg", "gif", "bmp", "heic", "heif", "tif", "tiff", "webp"].contains(ext) {
-            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 1568] as CFDictionary) else { return nil }
-            let data = NSMutableData()
-            guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
-            CGImageDestinationAddImage(destination, image, nil)
-            guard CGImageDestinationFinalize(destination), data.length <= 10 * 1024 * 1024 else { return nil }
-            return .init(name: url.lastPathComponent, kind: .image,
-                content: "Image attached for visual analysis.", imageData: data as Data)
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+            return imageAttachment(source, name: url.lastPathComponent)
         }
         guard let data = try? Data(contentsOf: url), data.count <= 2 * 1024 * 1024 else { return nil }
         let text: String?
@@ -74,6 +88,18 @@ enum AIChatAttachmentReader {
         } else { text = String(data: data, encoding: .utf8) }
         guard let text, !text.isEmpty, !text.contains("\0") else { return nil }
         return .init(name: url.lastPathComponent, kind: .text, content: String(text.prefix(characterLimit)))
+    }
+
+    private nonisolated static func imageAttachment(_ source: CGImageSource, name: String) -> AIChatMessage.Attachment? {
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 1568] as CFDictionary) else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination), data.length <= 10 * 1024 * 1024 else { return nil }
+        return .init(name: name, kind: .image, content: "Image attached for visual analysis.", imageData: data as Data)
     }
 
     private nonisolated static func recognize(_ image: CGImage) -> String? {

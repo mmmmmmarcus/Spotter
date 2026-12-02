@@ -51,6 +51,10 @@ struct BackupSettingsView: View {
                     Button("Open Notes Settings") { AppCore.shared.showSettings(plugin: .note) }
                         .controlSize(.small)
                 }
+                SettingsRow(
+                    title: "Clipboard History",
+                    subtitle: "Automatic Settings Sync excludes clipboard history, so it stays on each Mac. Manual backups include it."
+                ) { EmptyView() }
             }
         }
     }

@@ -82,9 +82,26 @@ extension AppCore {
         panel.message = "Choose images, PDFs, source files or text documents to include with your next message."
         let response = panel.runModal()
         guard response == .OK else { return }
+        addAIChatAttachments(.files(panel.urls))
+    }
+
+    /// Files or images dropped on, or pasted into, Quick AI Chat; `false` leaves the pasteboard to the composer, so text alone still pastes and drops as text.
+    func attachAIChatContent(from pasteboard: NSPasteboard, imagesOverText: Bool) -> Bool {
+        guard let content = AIChatPasteboardContent.read(pasteboard, imagesOverText: imagesOverText) else {
+            return false
+        }
+        addAIChatAttachments(content)
+        return true
+    }
+
+    private func addAIChatAttachments(_ content: AIChatPasteboardContent) {
         Task { [weak self] in
             guard let self else { return }
-            let batch = await AIChatAttachmentReader.read(panel.urls)
+            let batch: AIChatAttachmentReader.Batch
+            switch content {
+            case .files(let urls): batch = await AIChatAttachmentReader.read(urls)
+            case .images(let images): batch = await AIChatAttachmentReader.readImages(images)
+            }
             let failures = batch.failures + aiChat.addPendingAttachments(batch.attachments)
             if !failures.isEmpty {
                 let alert = NSAlert()

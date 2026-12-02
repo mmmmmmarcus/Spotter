@@ -160,6 +160,8 @@ enum Theme {
         /// Collapsed compact bar: the search row centered in symmetric `headerPadding` slack.
         static let compactHeight: CGFloat = headerHeight + headerPadding * 2
         static let quickAIWidth: CGFloat = (panelWidth / 3).rounded()
+        /// The compact composer, before the first send; the expanded chat keeps `quickAIWidth * 2`.
+        static let quickAICompactWidth: CGFloat = (quickAIWidth * 1.5).rounded()
         static let quickAIComposerHeight: CGFloat = compactHeight / 2
         static let quickAIHeaderHeight: CGFloat = noteGlassButton + Theme.Spacing.xl + Theme.Spacing.md
         static let quickAIInitialTranscriptHeight: CGFloat = 120

@@ -352,7 +352,7 @@ Never break these without an explicit task to do so.
   metadata still decodes so history stays readable. `AIModelChoice.swift` stays pure Foundation. Do not
   reintroduce automatic model or search classification without an explicit owner decision.
 - **Quick AI Chat is an owner-requested floating-window exception.** ⌥Space opens an independent
-  Liquid Glass composer above the Dock, expanding to twice its compact width after the first send, then directly to the palette height on the first nonempty AI reply. Later replies scroll without resizing. `AppCore`
+  Liquid Glass composer above the Dock, expanding from its 1.5 × `quickAIWidth` compact width to `quickAIWidth * 2` after the first send, then directly to the palette height on the first nonempty AI reply. Later replies scroll without resizing. `AppCore`
   solely owns `QuickAIChatController`; it owns the frame, draft and session reference. Quick AI is the only chat surface (owner decision, Oct 2026); the Palette has no AI Chat mode.
   `AIChatStore` retains one in-flight request gate and session-scoped results. The pill history picker shows
   historical conversations; switching preserves per-session drafts and attachments in memory. Closing preserves the chat and
@@ -432,8 +432,12 @@ Never break these without an explicit task to do so.
   deliberate exception: manual backups still include them, but automatic Settings Sync must exclude
   Note content because `NoteFolderSyncManager` owns per-Note replication through the user's Notes
   folder. That folder's path is device-local and never travels in a snapshot, as neither
-  synchronization path does. Concrete palette coordinates and system privacy grants also stay
-  device-local. See [`docs/settings-sync.md`](docs/settings-sync.md).
+  synchronization path does. **Clipboard history is not synced at all** (owner decision, Dec 2026):
+  its embedded image bytes made every copy re-encode and upload a sync file of hundreds of MB and
+  held about 1 GB of allocator memory. Manual backups still include it; automatic sync neither
+  writes it nor applies a `clipboardHistory` an older Mac's file still carries. Concrete palette
+  coordinates and system privacy grants also stay device-local. See
+  [`docs/settings-sync.md`](docs/settings-sync.md).
 - **A missing Note file is never a deletion.** The Notes folder is reconciled by the pure
   `NoteFolderReconciler`, and only two things may remove a file: a tombstone that won its merge, and
   a duplicate whose complete file bytes match the copy that stays. An absent file, an iCloud

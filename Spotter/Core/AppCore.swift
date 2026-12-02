@@ -261,9 +261,15 @@ final class AppCore: ObservableObject {
 
     private lazy var windowController = PaletteWindowController(core: self)
     private lazy var quickClipboard = QuickClipboardController(store: clipboardStore, hotKeys: hotKeys)
-    lazy var quickAIChat = QuickAIChatController(chat: aiChat, router: openRouter) { [weak self] in
-        self?.showSettings(plugin: .aiChat)
-    }
+    lazy var quickAIChat: QuickAIChatController = {
+        let controller = QuickAIChatController(chat: aiChat, router: openRouter) { [weak self] in
+            self?.showSettings(plugin: .aiChat)
+        }
+        controller.attach = { [weak self] pasteboard, imagesOverText in
+            self?.attachAIChatContent(from: pasteboard, imagesOverText: imagesOverText) ?? false
+        }
+        return controller
+    }()
     private lazy var auxWindows = AuxWindowController { [weak self] in
         self?.syncActivationPolicy()
     }

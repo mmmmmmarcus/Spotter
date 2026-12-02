@@ -162,12 +162,20 @@ an older build reading a new file keeps them.
 
 ### Content
 
-`clipboardHistory` (text and image rows, pinned state and image bytes), `calculatorHistory`,
+`calculatorHistory`,
 `aiChat` (sessions and the current one), `backgroundTasks` (this Mac's own Queued and Running snapshots only; rows mirrored from another Mac are never re-exported),
 `frequentEmoji`, `launcherRanking`. Done and Failed notifications stay process-local and are ignored
 on import, including legacy snapshots. Local terminal notifications survive unrelated sync until
 dismissed; successful notifications clear after being shown in the empty launcher and closing it.
-Manual backups additionally contain `notes` and the selected note.
+Manual backups additionally contain `notes` and the selected note, and `clipboardHistory` (text and
+image rows, pinned state and image bytes).
+
+**Clipboard history does not sync** (owner decision, Dec 2026). Its image bytes made the snapshot
+hundreds of MB, so every copy re-encoded and re-uploaded the whole file and each encode left about
+1 GB of allocator memory charged to Spotter. Automatic sync never writes `clipboardHistory`, and a
+file from an older Mac that still carries it is read with that field dropped, so it can neither
+replace this Mac's history nor be written back. The first reload after updating rewrites such a file
+without it.
 
 ## Deliberately device-local
 
@@ -190,7 +198,7 @@ None of this travels, and each has its own reason.
 | Onboarding marker (`Application Support/<bundle-id>/onboarded`) | per-install first-run state, deliberately a file so an uninstall clears it. |
 | `app-identity-migration.*`, `plugin.command.visibility-initialized.*`, `plugin.command.visibility-migrated.*`, `hotkey.default-seeded.*` | one-shot migration and seed markers. Each Mac must run its own once; what they produce — hidden items, bindings — is what syncs. |
 | `shortcuts.collapsedGroups` | which groups are folded in the Shortcuts pane. Window state, not a setting. |
-| Caches: `currency-rates.json`, `weather.json`, app-icon and thumbnail caches, `Spotter.log` | provider responses and derived data, refetched or rebuilt locally. Clipboard image *bytes* are the exception and do travel, inside `clipboardHistory`. |
+| Caches: `currency-rates.json`, `weather.json`, app-icon and thumbnail caches, `Spotter.log` | provider responses and derived data, refetched or rebuilt locally. |
 | `NSInitialToolTipDelay` | registration-domain default, never a user value. |
 | `raycast-extensions.enabled` | whether this Mac runs third-party JavaScript; on by default, and a file must never change it. |
 | `raycast-extensions.search-paths` | executable search paths describe this Mac's filesystem. |
@@ -202,9 +210,9 @@ None of this travels, and each has its own reason.
 
 Runtime executors, in-flight requests and temporary files are not backup state either.
 
-Clipboard image bytes are embedded in the JSON and rebuilt under each Mac's own bundle-scoped cache;
-absolute cache paths never cross devices. Because v3 files can contain credentials and private
-content, the trust dialog shown when a sync file is connected says so.
+In a manual backup, clipboard image bytes are embedded in the JSON and rebuilt under the importing
+Mac's own bundle-scoped cache; absolute cache paths never cross devices. Because v3 files can contain
+credentials and private content, the trust dialog shown when a sync file is connected says so.
 
 Older v1/v2 files remain importable. Missing fields are preserved during a manual import, while an
 automatic v3 snapshot is authoritative: arrays, credentials and shortcuts can therefore propagate
@@ -213,10 +221,9 @@ deletions and cleared values.
 ## Live pipeline
 
 `AppCore` owns one `SettingsSyncManager`. It observes every automatic-sync store,
-coalesces local changes and runs save/reload operations in one serial worker. Before collecting any
-clipboard blobs, it compares the exported non-clipboard metadata and the SQLite mutation revision
-with the last successful snapshot. Device-local defaults changes (including Uptime counters) therefore
-never trigger full clipboard encoding. Actual changes still write canonical sorted v3 JSON through
+coalesces local changes and runs save/reload operations in one serial worker. Each save encodes the
+snapshot once and compares it with the last successful one, so device-local defaults changes
+(including Uptime counters) never rewrite the file. Actual changes write canonical sorted v3 JSON through
 `NSFileCoordinator`, preserving compatibility with existing Macs.
 File- and SQLite-backed stores get a publisher each; every defaults-backed store rides the single
 `UserDefaults.didChangeNotification` subscription, which is why adding a defaults-backed setting
@@ -230,8 +237,7 @@ delivered by the sync provider becomes the shared snapshot.
 
 External bytes are decoded completely before they touch live state. A different valid snapshot is
 compared with local state off-main; only changed sections are applied to the owning stores, with any
-legacy `notes` field ignored. Clipboard synchronization preserves local captures and deletions made
-while a remote file is being decoded or applied.
+legacy `notes` and `clipboardHistory` fields ignored.
 Locally executing AI requests and background tasks keep their executors so a remote snapshot cannot
 orphan work in progress. A SHA-256 revision suppresses equivalent content without retaining a second
 complete JSON payload. Disconnect cancels queued work and async operations re-check cancellation

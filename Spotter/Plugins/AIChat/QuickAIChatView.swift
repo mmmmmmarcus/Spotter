@@ -4,7 +4,6 @@ struct QuickAIChatView: View {
     @ObservedObject var controller: QuickAIChatController
     @ObservedObject var chat: AIChatStore
     @ObservedObject var router: OpenRouterStore
-    @FocusState private var composerFocused: Bool
     @Namespace private var sessionTransition
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -43,8 +42,6 @@ struct QuickAIChatView: View {
             .accessibilityHidden(true)
         }
         .tint(.primary)
-        .onAppear { composerFocused = true }
-        .onChange(of: controller.focusToken) { composerFocused = true }
     }
 
     private var conversation: some View {
@@ -221,13 +218,8 @@ struct QuickAIChatView: View {
 
     private var composer: some View {
         HStack(spacing: Theme.Spacing.md) {
-            TextField("Message", text: $controller.draft, prompt: Text("Ask Spotter")
-                .foregroundStyle(Theme.Colors.textSecondary))
-                .textFieldStyle(.plain)
-                .font(Theme.Typography.rowTitle)
-                .focused($composerFocused)
-                .onSubmit { controller.submit() }
-                .accessibilityLabel("Quick AI Chat message")
+            QuickAIChatComposerField(text: $controller.draft, placeholder: "Ask Spotter",
+                focusToken: controller.focusToken, onSubmit: controller.submit)
             Button { AppCore.shared.chooseAIChatAttachments() } label: {
                 Image(systemName: chat.pendingAttachments.isEmpty ? "paperclip" : "paperclip.circle.fill")
                     .symbolRenderingMode(.monochrome)

@@ -183,6 +183,9 @@ struct AIChatMarkdownWebView: NSViewRepresentable {
 
 private final class MarkdownWebView: WKWebView {
     var appearanceChanged: (() -> Void)?
+
+    // A reply is display-only: refusing drops lets a file dragged over it reach Quick AI Chat's attachment target instead of loading in the web view.
+    override func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {}
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         appearanceChanged?()

@@ -100,6 +100,13 @@ extension SettingsBackup {
         return backup
     }
 
+    /// A sync file from an older Mac may still carry clipboard history; automatic sync neither applies nor keeps it.
+    nonisolated var withoutClipboard: SettingsBackup {
+        var backup = self
+        backup.clipboardHistory = nil
+        return backup
+    }
+
     static func gatherMetadata(
         from core: AppCore, notes noteTransfer: NoteTransfer = .exclude
     ) -> SettingsBackup {
@@ -265,8 +272,7 @@ extension SettingsBackup {
     @discardableResult
     func apply(
         to core: AppCore = .shared, mode: ApplyMode = .merge,
-        notes noteTransfer: NoteTransfer = .include,
-        clipboardBaseline: [ClipboardItem]? = nil
+        notes noteTransfer: NoteTransfer = .include
     ) async -> ApplySummary {
         var summary = ApplySummary()
         if let s = settings {
@@ -331,7 +337,7 @@ extension SettingsBackup {
         }
         if let clipboardHistory {
             await core.clipboardStore.replace(
-                with: clipboardHistory, preservingChangesSince: clipboardBaseline)
+                with: clipboardHistory)
             summary.contentCollections += 1
         }
         if let calculatorHistory {

@@ -309,7 +309,7 @@ struct QuickAIChatTests {
         expect(quick.bodyWidth == size.width, "returning to chat restores detached size during this opening")
         quick.hide(animated: false)
         quick.prepareForPresentation()
-        expect(quick.detachedSize == nil && !quick.isExpanded && quick.bodyWidth == Theme.Size.quickAIWidth,
+        expect(quick.detachedSize == nil && !quick.isExpanded && quick.bodyWidth == Theme.Size.quickAICompactWidth,
             "reopening discards detached size and starts compact without losing the session")
         expect(quick.sessionID == session.id, "compact reopening retains recent session context")
     }
@@ -359,7 +359,7 @@ struct QuickAIChatTests {
 
     private static func layout() {
         let visible = CGRect(x: -1440, y: 172, width: 1440, height: 800)
-        let compact = QuickAIChatLayout.initialFrame(size: CGSize(width: Theme.Size.quickAIWidth, height: Theme.Size.quickAIComposerHeight),
+        let compact = QuickAIChatLayout.initialFrame(size: CGSize(width: Theme.Size.quickAICompactWidth, height: Theme.Size.quickAIComposerHeight),
             visibleFrame: visible, bottomGap: 20, margin: 8)
         expect(compact.midX == visible.midX && compact.minY == 192,
             "the compact bar centers above the Dock's reserved visible-screen edge")
@@ -387,7 +387,7 @@ struct QuickAIChatTests {
         let savedAppearance = NSApp.appearance
         defer { NSApp.appearance = savedAppearance }
         NSApp.appearance = NSAppearance(named: .aqua)
-        let panel = QuickAIChatPanel(rootView: Text("Fixture"), size: CGSize(width: Theme.Size.quickAIWidth, height: Theme.Size.quickAIComposerHeight), cornerRadius: 26)
+        let panel = QuickAIChatPanel(rootView: Text("Fixture"), size: CGSize(width: Theme.Size.quickAICompactWidth, height: Theme.Size.quickAIComposerHeight), cornerRadius: 26)
         expect(!panel.styleMask.contains(.resizable), "a compact panel does not expose resize edges")
         let transcript = NSScrollView(frame: CGRect(x: 0, y: 0, width: 400, height: 200))
         let document = NSView(frame: CGRect(x: 0, y: 0, width: 400, height: 900))
@@ -441,7 +441,7 @@ struct QuickAIChatTests {
             "the transcript host follows the glass content size")
         expect(panel.contentView?.subviews.count == 2, "glass backing and full-window content are separate without a drag handle")
         for height: CGFloat in [44, 32] {
-            panel.setFrame(CGRect(x: -10000, y: -10000, width: Theme.Size.quickAIWidth,
+            panel.setFrame(CGRect(x: -10000, y: -10000, width: Theme.Size.quickAICompactWidth,
                 height: height), display: false)
             panel.contentView?.layoutSubtreeIfNeeded()
             expect(panel.glassView.cornerRadius == height / 2 && panel.glassView.layer?.cornerRadius == height / 2
@@ -449,12 +449,12 @@ struct QuickAIChatTests {
                 "compact and transitional heights use matching half-height circular ends")
         }
         panel.setFrame(CGRect(x: -10000, y: -10000,
-            width: Theme.Size.quickAIWidth,
+            width: Theme.Size.quickAICompactWidth,
             height: Theme.Size.quickAIComposerHeight), display: false)
         panel.composerOnlyBackdrop = true
         panel.contentView?.layoutSubtreeIfNeeded()
         expect(panel.glassView.frame.minX == 0
-            && panel.glassView.frame.width == Theme.Size.quickAIWidth,
+            && panel.glassView.frame.width == Theme.Size.quickAICompactWidth,
             "compact glass covers the input without a history accessory")
         expect(host?.frame.width == panel.contentView?.bounds.width,
             "the content host matches the standalone composer")
@@ -589,7 +589,7 @@ struct QuickAIChatTests {
         chat.replace(sessions: [first, second], currentID: first.id)
         let quick = QuickAIChatController(chat: chat, router: router, showSettings: {})
         quick.draft = "Unsent new question"
-        expect(quick.bodyWidth == Theme.Size.quickAIWidth, "compact mode has no history accessory")
+        expect(quick.bodyWidth == Theme.Size.quickAICompactWidth, "compact mode has no history accessory")
         expect(first.historyCommandSymbol == nil, "ordinary history sessions have no icon")
         expect(quick.handleHistoryKey(126), "Up opens compact history")
         let bottom = quick.historySessions.last!.id

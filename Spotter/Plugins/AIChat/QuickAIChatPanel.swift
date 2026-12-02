@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import WebKit
 
 final class QuickAIChatPanel: NSPanel {
@@ -8,6 +9,13 @@ final class QuickAIChatPanel: NSPanel {
     var onHistoryKey: ((UInt16) -> Bool)?
     var onDragBegan: (() -> Void)?
     var onDragEnded: ((Bool) -> Void)?
+    /// Takes files or images off a pasteboard as attachments, answering whether it did.
+    var onAttach: ((NSPasteboard, Bool) -> Bool)?
+    private lazy var composerEditor: QuickAIChatFieldEditor = {
+        let editor = QuickAIChatFieldEditor()
+        editor.isFieldEditor = true
+        return editor
+    }()
     var composerOnlyBackdrop = false {
         didSet {
             (contentView as? QuickAIChatContainerView)?.composerOnlyBackdrop = composerOnlyBackdrop
@@ -38,6 +46,8 @@ final class QuickAIChatPanel: NSPanel {
         host.sizingOptions = []
         host.frame = container.bounds
         host.autoresizingMask = [.width, .height]
+        container.registerForDraggedTypes(
+            [.fileURL, .png, .tiff, .init(UTType.jpeg.identifier), .init(UTType.heic.identifier)])
         container.addSubview(glassView)
         container.addSubview(host)
         container.glass = glassView
@@ -46,6 +56,14 @@ final class QuickAIChatPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
+        object is QuickAIChatComposerTextField ? composerEditor : super.fieldEditor(createFlag, for: object)
+    }
+
+    func attach(from pasteboard: NSPasteboard, imagesOverText: Bool) -> Bool {
+        onAttach?(pasteboard, imagesOverText) ?? false
+    }
 
     override func sendEvent(_ event: NSEvent) {
         if event.type == .scrollWheel, abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX),
@@ -59,6 +77,12 @@ final class QuickAIChatPanel: NSPanel {
            event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
            (firstResponder as? NSTextView)?.hasMarkedText() != true,
            onHistoryKey?(event.keyCode) == true { return }
+        // ⌘V reaches the panel whether or not the composer has focus, so files and images attach from anywhere in it.
+        if event.type == .keyDown, event.charactersIgnoringModifiers == "v",
+           event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+           attach(from: .general, imagesOverText: false) {
+            return
+        }
         if event.type == .keyDown, event.keyCode == 13,
            event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command {
             onDismiss?()
@@ -97,6 +121,19 @@ private final class QuickAIChatHostingView<Content: View>: NSHostingView<Content
 
 private final class QuickAIChatContainerView: NSView {
     weak var glass: QuickAIChatGlassView?
+
+    // Drops anywhere outside the composer (the header, the transcript, the margins) land here.
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        AIChatPasteboardContent.canAttach(sender.draggingPasteboard, imagesOverText: true) ? .copy : []
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        draggingEntered(sender)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        (window as? QuickAIChatPanel)?.attach(from: sender.draggingPasteboard, imagesOverText: true) ?? false
+    }
     var composerOnlyBackdrop = false {
         didSet { needsLayout = true; layoutSubtreeIfNeeded() }
     }
@@ -175,4 +212,107 @@ final class QuickAIChatDragView: NSView {
         super.viewWillMove(toWindow: newWindow)
     }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+}
+
+/// The composer is an AppKit field rather than a SwiftUI `TextField` because SwiftUI insists on its own private field editor, which would type a dropped file's path into the message; with an AppKit field the panel supplies the editor and files and images become attachments instead.
+struct QuickAIChatComposerField: NSViewRepresentable {
+    @Binding var text: String
+    let placeholder: String
+    let focusToken: UUID
+    let onSubmit: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> QuickAIChatComposerTextField {
+        let field = QuickAIChatComposerTextField()
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .systemFont(ofSize: NSFont.systemFontSize)
+        field.cell?.isScrollable = true
+        field.cell?.wraps = false
+        field.cell?.usesSingleLineMode = true
+        field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
+            .foregroundColor: NSColor(Theme.Colors.textSecondary),
+            .font: NSFont.systemFont(ofSize: NSFont.systemFontSize),
+        ])
+        field.setAccessibilityLabel("Quick AI Chat message")
+        field.delegate = context.coordinator
+        field.stringValue = text
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    func updateNSView(_ field: QuickAIChatComposerTextField, context: Context) {
+        context.coordinator.parent = self
+        // Rewriting an unchanged value would reset the caret, and touching it mid-composition would drop the marked text.
+        if field.stringValue != text, (field.currentEditor() as? NSTextView)?.hasMarkedText() != true {
+            field.stringValue = text
+        }
+        if context.coordinator.focusToken != focusToken {
+            context.coordinator.focusToken = focusToken
+            DispatchQueue.main.async { field.focus() }
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: QuickAIChatComposerField
+        var focusToken: UUID
+
+        init(_ parent: QuickAIChatComposerField) {
+            self.parent = parent
+            focusToken = parent.focusToken
+        }
+
+        func controlTextDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSTextField else { return }
+            parent.text = field.stringValue
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
+            parent.text = control.stringValue
+            parent.onSubmit()
+            return true
+        }
+    }
+}
+
+final class QuickAIChatComposerTextField: NSTextField {
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        focus()
+    }
+
+    func focus() {
+        guard let window, currentEditor() == nil else { return }
+        window.makeFirstResponder(self)
+    }
+}
+
+/// The composer's field editor: a file or image dragged or pasted onto the message becomes an attachment rather than text, and anything else edits as usual.
+final class QuickAIChatFieldEditor: NSTextView {
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        attaches(sender) ? .copy : super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        attaches(sender) ? .copy : super.draggingUpdated(sender)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard attaches(sender) else { return super.performDragOperation(sender) }
+        return (window as? QuickAIChatPanel)?.attach(from: sender.draggingPasteboard, imagesOverText: true)
+            ?? false
+    }
+
+    override func paste(_ sender: Any?) {
+        if (window as? QuickAIChatPanel)?.attach(from: .general, imagesOverText: false) == true { return }
+        super.paste(sender)
+    }
+
+    private func attaches(_ sender: NSDraggingInfo) -> Bool {
+        AIChatPasteboardContent.canAttach(sender.draggingPasteboard, imagesOverText: true)
+    }
 }
