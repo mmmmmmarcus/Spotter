@@ -30,6 +30,8 @@ final class SettingsSyncManager: ObservableObject {
     private var pendingSave = false
     private var pendingReload = false
     private var savedSnapshot: Data?
+    /// What this Mac and the file last agreed on; a reload applies only what the file changed since, so an unsaved local edit is not reverted.
+    private var syncedBaseline: SettingsBackup?
     private var isConnecting = false
     private var connectionTask: Task<Void, Never>?
     private var hasStarted = false
@@ -258,6 +260,7 @@ final class SettingsSyncManager: ObservableObject {
 
     private func remember(_ captured: Capture) {
         savedSnapshot = captured.data
+        syncedBaseline = captured.backup
     }
 
     private func scheduleSave() {
@@ -296,7 +299,8 @@ final class SettingsSyncManager: ObservableObject {
     private func saveNow() async {
         guard let core, let fileURL, isEnabled else { return }
         do {
-            let data = try await capture(core: core).data
+            let captured = try await capture(core: core)
+            let data = captured.data
             guard data != savedSnapshot else { return }
             let fingerprint = await CoordinatedFileRevision.fingerprint(data)
             try Task.checkCancellation()
@@ -308,7 +312,7 @@ final class SettingsSyncManager: ObservableObject {
                 revision = fingerprint
                 lastSyncedAt = Date()
             }
-            savedSnapshot = data
+            remember(captured)
             errorMessage = nil
         } catch is CancellationError {
         } catch {
@@ -325,7 +329,11 @@ final class SettingsSyncManager: ObservableObject {
             guard let (fingerprint, backup) = try await readChangedFile(fileURL) else { return }
             let local = try await capture(core: core)
             let localRevision = await CoordinatedFileRevision.fingerprint(local.data)
-            let changes = try await backup.changes(comparedTo: local.backup)
+            let hasUnsavedLocalChanges = savedSnapshot.map { $0 != local.data } ?? false
+            // Without a baseline (launch, first join) the file is authoritative, as before.
+            var remoteChanges = backup
+            if let syncedBaseline { remoteChanges = try await backup.changes(comparedTo: syncedBaseline) }
+            let changes = try await remoteChanges.changes(comparedTo: local.backup)
             try Task.checkCancellation()
             isWorking = true
             defer {
@@ -339,7 +347,8 @@ final class SettingsSyncManager: ObservableObject {
             let effectiveDataRevision = await CoordinatedFileRevision.fingerprint(effectiveData)
             try Task.checkCancellation()
             // Do not fight an older writer when its missing fields leave our effective state unchanged.
-            let shouldWrite = effectiveDataRevision != fingerprint && effectiveDataRevision != localRevision
+            let shouldWrite = effectiveDataRevision != fingerprint
+                && (effectiveDataRevision != localRevision || hasUnsavedLocalChanges)
             if shouldWrite { try await io.write(effectiveData, to: fileURL) }
             try Task.checkCancellation()
             revision = shouldWrite ? effectiveDataRevision : fingerprint
@@ -377,6 +386,7 @@ final class SettingsSyncManager: ObservableObject {
         pendingSave = false
         pendingReload = false
         savedSnapshot = nil
+        syncedBaseline = nil
         watcher?.stop()
         watcher = nil
     }
