@@ -3,8 +3,8 @@ import Carbon.HIToolbox
 import SwiftUI
 
 extension PluginActionKey {
-    static let openAIChat = standard(pluginID: .aiChat, actionID: "open", title: "AI Chat")
-    static let quickAIChat = standard(pluginID: .aiChat, actionID: "quick-chat", title: "Quick AI Chat")
+    /// The one AI Chat shortcut; its `quick-chat` id predates the merge and keeps existing bindings.
+    static let quickAIChat = standard(pluginID: .aiChat, actionID: "quick-chat", title: "AI Chat")
 }
 
 @MainActor
@@ -33,6 +33,24 @@ enum AIChatPlugin {
         hotKeys.setShortcut(replacement, for: action)
     }
 
+    /// AI Chat once had a second "open" action that showed the same window; a binding the user set there replaces the shipped ⌥Space, so changing it keeps meaning what they expect.
+    static func migrateOpenShortcut(hotKeys: HotKeyManager, defaults: UserDefaults = .standard) {
+        let marker = "ai-chat.open-shortcut-merged"
+        guard !defaults.bool(forKey: marker) else { return }
+        defer { defaults.set(true, forKey: marker) }
+        let legacy = HotKeyAction.plugin(
+            .standard(pluginID: .aiChat, actionID: "open", title: "AI Chat"))
+        guard let moved = hotKeys.binding(for: legacy) else { return }
+        hotKeys.setBinding(nil, for: legacy)
+        let action = HotKeyAction.plugin(.quickAIChat)
+        let shippedDefault = HotKeyBinding.combo(KeyShortcut(carbonKeyCode: Int(kVK_Space), carbonModifiers: optionKey))
+        let current = hotKeys.binding(for: action)
+        guard current == nil || current == shippedDefault,
+              hotKeys.conflictOwner(of: moved, excluding: action) == nil
+        else { return }
+        hotKeys.setBinding(moved, for: action)
+    }
+
     static func registration(core: AppCore) -> PluginRegistration {
         let open: () -> Void = { [weak core] in core?.openAIChat() }
         return PluginRegistration(
@@ -46,7 +64,6 @@ enum AIChatPlugin {
                 settingsPlacement: .system),
             permissions: [.accessibility],
             shortcutActions: [
-                PluginActionRegistration(key: .openAIChat, perform: open),
                 PluginActionRegistration(key: .quickAIChat,
                     defaultShortcut: KeyShortcut(carbonKeyCode: Int(kVK_Space), carbonModifiers: optionKey)) { [weak core] in
                     core?.toggleQuickAIChat()
@@ -55,10 +72,7 @@ enum AIChatPlugin {
             launcherCommands: [
                 PluginCommandRegistration(
                     id: "command:ai-chat", name: "AI Chat", systemImage: "sparkles",
-                    actionKey: .openAIChat, perform: open),
-                PluginCommandRegistration(
-                    id: "command:quick-ai-chat", name: "Quick AI Chat", systemImage: "sparkles",
-                    actionKey: .quickAIChat) { [weak core] in core?.toggleQuickAIChat() }
+                    actionKey: .quickAIChat, perform: open)
             ],
             // Every AI command, shipped or user-authored, is a launcher entry that resolves its own
             // recorder through `AppEntry.hotKeyAction` — the shape custom commands and quicklinks use.

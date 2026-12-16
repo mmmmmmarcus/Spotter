@@ -154,7 +154,11 @@ read as no match at all.
 
 There is deliberately **no category-level "show in launcher" switch**: every category is always on,
 and an individual row's checkbox is the only way to hide something. The list never applies the
-visibility filter to itself, so a hidden row stays re-checkable. A file written while categories
+visibility filter to itself, so a hidden row stays re-checkable. **An unchecked row is off, not just
+unlisted** (owner decision, Dec 2026): its global shortcut stops firing and its key is released to
+other apps, while the saved binding stays and returns when the row is checked again. `AppCore`
+derives the silenced set from `VisibilityStore` and hands it to `HotKeyManager.setSuppressedKeys`;
+an action several rows share is silenced only once all of them are unchecked. A file written while categories
 could be hidden still decodes, but its `hiddenLauncherKinds` are read and ignored rather than
 restoring a hidden category no UI could bring back.
 

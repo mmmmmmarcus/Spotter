@@ -106,8 +106,10 @@ network lives in `OpenRouterStore`, never in any pure source.
 
 ## Quick AI Chat
 
-**⌥Space** toggles Quick AI Chat, also available as a launcher command and a configurable action in
-Settings → Shortcuts. The default is seeded once if unbound and conflict-free; existing shortcuts
+**⌥Space** toggles Quick AI Chat, also available as the AI Chat launcher command and its one
+configurable action in Settings → Shortcuts (persisted under the historical `ai-chat.quick-chat` id).
+A second `ai-chat.open` action once opened the same window; a binding left on it is moved onto this
+one once, replacing only an unchanged ⌥Space, and the old key is removed. The default is seeded once if unbound and conflict-free; existing shortcuts
 and deliberate unbinding are preserved. Older settings snapshots that do not know this action
 cannot erase it.
 

@@ -1,12 +1,15 @@
 import Foundation
 
-/// Persists which launcher items the user has hidden (only exclusions are stored); hiding affects the launcher list only, leaving favorites and hotkey bindings intact. There is deliberately no category-level switch: every category is always on, so an item is the only thing that can be hidden.
+/// Persists which launcher items the user has hidden (only exclusions are stored); a hidden item leaves the launcher and its shortcut stops firing, while its favorite and saved binding stay for when it is shown again. There is deliberately no category-level switch: every category is always on, so an item is the only thing that can be hidden.
 @MainActor
 final class VisibilityStore: ObservableObject {
     private let defaults = UserDefaults.standard
     private let itemsKey = "hiddenLauncherItems"
 
-    @Published private(set) var hiddenItemKeys: Set<String>
+    @Published private(set) var hiddenItemKeys: Set<String> {
+        didSet { if hiddenItemKeys != oldValue { onChange?() } }
+    }
+    var onChange: (() -> Void)?
 
     init() {
         hiddenItemKeys = Set(defaults.stringArray(forKey: itemsKey) ?? [])

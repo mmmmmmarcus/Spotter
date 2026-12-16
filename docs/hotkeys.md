@@ -211,8 +211,9 @@ double-tap recording and conflict validation retain their existing behavior.
 
 Alias and Hotkey fields sit eight points apart. Launcher-row visibility checkboxes precede the
 icon; unchecked rows have desaturated icons and faded content, while their checkbox remains fully
-visible and editable. This remains launcher visibility, not a new hotkey-enable flag: saved
-bindings and favorites are preserved. Global summon rows reserve the same leading columns.
+visible and editable. Unchecking a row also silences its shortcut (owner decision, Dec 2026): the
+saved binding and favorite are preserved and the key is released to other apps until the row is
+checked again. Global summon rows reserve the same leading columns.
 
 ## Quick Clipboard History default
 

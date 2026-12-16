@@ -398,7 +398,7 @@ private struct ShortcutRow: View {
     var body: some View {
         let isVisible = visibility.isItemVisible(entry)
         HStack(spacing: Theme.Spacing.lg) {
-            Toggle("Show \(entry.name) in Launcher", isOn: itemBinding)
+            Toggle("Enable \(entry.name)", isOn: itemBinding)
                 .labelsHidden()
                 .toggleStyle(.checkbox)
                 .frame(width: Theme.Size.shortcutVisibilityControl)

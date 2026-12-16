@@ -31,6 +31,8 @@ final class HotKeyManager: ObservableObject {
     private let boundAICommandKey = "boundAICommandIDs"
 
     private var pluginActions: [PluginActionKey] = []
+    /// `defaultsKey`s of actions whose every row is unchecked in Settings ▸ Shortcuts: the binding stays saved but nothing fires until the row is checked again.
+    private var suppressedKeys: Set<String> = []
 
     func start(
         pluginActions: [PluginActionKey],
@@ -92,6 +94,18 @@ final class HotKeyManager: ObservableObject {
         }
         pluginActions = actions
         for key in actions { register(.plugin(key)) }
+        syncDoubleTaps()
+    }
+
+    /// Releases the Carbon key of a newly suppressed action, so the combo reaches other apps, and restores one that came back.
+    func setSuppressedKeys(_ keys: Set<String>) {
+        let changed = keys.symmetricDifference(suppressedKeys)
+        guard !changed.isEmpty else { return }
+        suppressedKeys = keys
+        for action in candidateActions where changed.contains(action.defaultsKey) {
+            center.unregister(id: action.defaultsKey)
+            register(action)
+        }
         syncDoubleTaps()
     }
 
@@ -236,7 +250,7 @@ final class HotKeyManager: ObservableObject {
     /// Rebuilt wholesale rather than patched, so the map can't drift from what's on disk. Conflict detection keeps it one action per modifier.
     private func syncDoubleTaps() {
         var map: [DoubleTapModifier: HotKeyAction] = [:]
-        for action in candidateActions {
+        for action in candidateActions where !suppressedKeys.contains(action.defaultsKey) {
             guard let modifier = binding(for: action)?.doubleTapModifier else { continue }
             map[modifier] = action
         }
@@ -272,7 +286,7 @@ final class HotKeyManager: ObservableObject {
     }
 
     private func register(_ action: HotKeyAction) {
-        guard let shortcut = shortcut(for: action) else { return }
+        guard !suppressedKeys.contains(action.defaultsKey), let shortcut = shortcut(for: action) else { return }
         center.register(id: action.defaultsKey, shortcut: shortcut) { [weak self] in
             self?.perform(action)
         }

@@ -363,7 +363,9 @@ final class AppCore: ObservableObject {
         }
         plugins.onCommandsChanged = { [weak self] commands in
             self?.appIndex.setPluginCommands(commands)
+            self?.syncSuppressedShortcuts()
         }
+        visibility.onChange = { [weak self] in self?.syncSuppressedShortcuts() }
         for entry in plugins.initiallyHiddenLauncherCommands {
             let key = "plugin.command.visibility-initialized." + entry.id
             guard !UserDefaults.standard.bool(forKey: key) else { continue }
@@ -459,6 +461,7 @@ final class AppCore: ObservableObject {
         hotKeys.onRunBuiltInCommand = { [weak self] id in self?.runCommand(id) }
         hotKeys.onRunQuicklink = { [weak self] id in self?.runQuicklink(id: id) }
         hotKeys.onRunAICommand = { [weak self] id in self?.runAICommand(id: id) }
+        syncSuppressedShortcuts()
         hotKeys.start(
             pluginActions: plugins.shortcutActions,
             defaultPluginShortcuts: plugins.defaultShortcutActions,
@@ -469,6 +472,7 @@ final class AppCore: ObservableObject {
         settingsSync.start(core: self) { [weak self] in
             guard let self else { return }
             AIChatPlugin.migrateSpellingShortcut(hotKeys: hotKeys)
+            AIChatPlugin.migrateOpenShortcut(hotKeys: hotKeys)
         }
         // Deliberately keeps running while `hotKeys.recordingAction` pauses Carbon: the recorder relies on the tap's rewritten flags to capture Hyper shortcuts.
         hyperKeyTap.claimsCombo = { [weak self] in self?.hotKeys.claimsHyperCombo($0) ?? true }
@@ -483,6 +487,23 @@ final class AppCore: ObservableObject {
             // it existed, and never again whatever they answer.
             presentWeatherConsentIfNeeded()
         }
+    }
+
+    /// A row unchecked in Settings ▸ Shortcuts is off everywhere: an action is silenced once every launcher row that carries it is hidden.
+    private func syncSuppressedShortcuts() {
+        let hidden = visibility.hiddenItemKeys
+        var suppressed = Set<String>()
+        var shown = Set<String>()
+        for key in hidden {
+            suppressed.insert(HotKeyAction.app(bundleID: key).defaultsKey)
+            suppressed.insert(HotKeyAction.settingsPane(bundleID: key).defaultsKey)
+            if let id = CommandID(rawValue: key) { suppressed.insert(HotKeyAction.builtInCommand(id).defaultsKey) }
+        }
+        for entry in plugins.launcherCommands {
+            guard let key = entry.hotKeyAction?.defaultsKey else { continue }
+            if hidden.contains(entry.preferenceKey) { suppressed.insert(key) } else { shown.insert(key) }
+        }
+        hotKeys.setSuppressedKeys(suppressed.subtracting(shown))
     }
 
     // MARK: - Palette control
