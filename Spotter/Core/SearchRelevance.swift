@@ -17,11 +17,47 @@ enum FuzzyMatch {
         let score: Int
     }
 
+    /// A string folded once, so a keystroke never re-folds the same field; plain ASCII also keeps its bytes for the fast path.
+    struct Candidate: Sendable, Hashable {
+        fileprivate let text: String
+        /// Set only when every scalar is ASCII and no CR precedes an LF, so one byte is exactly one `Character`.
+        fileprivate let bytes: [UInt8]?
+        /// The NFC form's scalars — ASCII exactly, the rest hashed — since every tier needs each query scalar in the name.
+        fileprivate let asciiLow: UInt64
+        fileprivate let asciiHigh: UInt64
+        fileprivate let otherBloom: UInt64
+
+        init(_ raw: String) { self.init(normalized: FuzzyMatch.normalized(raw)) }
+
+        fileprivate init(normalized text: String) {
+            self.text = text
+            bytes = FuzzyMatch.singleByteCharacters(text)
+            let simple = bytes != nil
+            var low: UInt64 = 0
+            var high: UInt64 = 0
+            var other: UInt64 = 0
+            for scalar in (simple ? text : text.precomposedStringWithCanonicalMapping).unicodeScalars {
+                let value = scalar.value
+                if value < 64 {
+                    low |= 1 << UInt64(value)
+                } else if value < 128 {
+                    high |= 1 << UInt64(value - 64)
+                } else {
+                    other |= 1 << UInt64(value % 64)
+                }
+            }
+            asciiLow = low
+            asciiHigh = high
+            otherBloom = other
+        }
+    }
+
     /// A query folded once, so ranking a list doesn't re-fold the same string for every candidate field.
     struct Query: Sendable {
         fileprivate let text: String
+        fileprivate let prepared: Candidate
         /// The text without spaces, compared against a reading's run-together form: `wei xin` → `weixin`.
-        fileprivate let compact: String
+        fileprivate let compact: Candidate
         /// Set only for a query mixing Latin with Han, kana or Hangul (`wei信`), read the way names are.
         fileprivate let reading: SearchReading?
         var isEmpty: Bool { text.isEmpty }
@@ -29,7 +65,8 @@ enum FuzzyMatch {
         /// `romanized` reads a mixed-script query as Latin; leave it off where nothing carries a `SearchReading`.
         init(_ raw: String, romanized: Bool = false) {
             text = FuzzyMatch.normalized(raw)
-            compact = text.contains(" ") ? text.replacingOccurrences(of: " ", with: "") : text
+            prepared = Candidate(normalized: text)
+            compact = text.contains(" ") ? Candidate(normalized: text.replacingOccurrences(of: " ", with: "")) : prepared
             reading = romanized && SearchReading.isMixedScript(raw) ? SearchReading(raw) : nil
         }
     }
@@ -39,33 +76,59 @@ enum FuzzyMatch {
         match(Query(query), candidate: candidate)
     }
 
+    /// One-off form: no masks to build for a string that is matched once.
     static func match(_ query: Query, candidate: String) -> Match? {
         guard !query.isEmpty else { return Match(tier: .exact, score: 0) }
-        return match(query.text, normalizedCandidate: normalized(candidate))
+        let text = normalized(candidate)
+        if let q = query.prepared.bytes, let c = singleByteCharacters(text) { return asciiMatch(q, c, literalOnly: false) }
+        return match(query.text, normalizedCandidate: text)
+    }
+
+    /// The UTF-8 of text where every scalar is ASCII and no CR precedes an LF, so one byte is exactly one `Character`.
+    fileprivate static func singleByteCharacters(_ text: String) -> [UInt8]? {
+        var previous: UInt8 = 0
+        for byte in text.utf8 {
+            if byte >= 0x80 || (previous == 0x0D && byte == 0x0A) { return nil }
+            previous = byte
+        }
+        return Array(text.utf8)
+    }
+
+    static func match(_ query: Query, candidate: Candidate) -> Match? {
+        guard !query.isEmpty else { return Match(tier: .exact, score: 0) }
+        return match(query.prepared, candidate, literalOnly: false)
+    }
+
+    /// Rejects what no tier can match, takes the byte path when both sides allow it, and otherwise defers to `String`.
+    private static func match(_ q: Candidate, _ c: Candidate, literalOnly: Bool) -> Match? {
+        guard (q.asciiLow & ~c.asciiLow) | (q.asciiHigh & ~c.asciiHigh) | (q.otherBloom & ~c.otherBloom) == 0
+        else { return nil }
+        if let qBytes = q.bytes, let cBytes = c.bytes { return asciiMatch(qBytes, cBytes, literalOnly: literalOnly) }
+        return match(q.text, normalizedCandidate: c.text, literalOnly: literalOnly)
     }
 
     /// A name's reading, literal tiers only and demoted by `readingPenalty`, so the name itself wins at equal strength.
     static func match(_ query: Query, reading: SearchReading) -> Match? {
         guard !query.isEmpty else { return Match(tier: .exact, score: 0) }
         var best: Match?
-        func keep(_ query: String, _ candidate: String, tiers: Set<Tier>) {
-            guard let match = match(query, normalizedCandidate: candidate), tiers.contains(match.tier),
+        func keep(_ query: Candidate, _ candidate: Candidate, anchored: Bool = false) {
+            guard let match = match(query, candidate, literalOnly: true),
+                !anchored || match.tier == .exact || match.tier == .prefix,
                 match.score > best?.score ?? .min
             else { return }
             best = match
         }
-        let literal: Set<Tier> = [.exact, .prefix, .wordStart, .substring]
-        for (spaced, compact) in zip(reading.spaced, reading.compact) {
-            keep(query.text, spaced, tiers: literal)
-            keep(query.compact, compact, tiers: literal)
+        for (spaced, compact) in zip(reading.preparedSpaced, reading.preparedCompact) {
+            keep(query.prepared, spaced)
+            keep(query.compact, compact)
             if let mixed = query.reading {
-                keep(mixed.spaced[0], spaced, tiers: literal)
-                keep(mixed.compact[0], compact, tiers: literal)
+                keep(mixed.preparedSpaced[0], spaced)
+                keep(mixed.preparedCompact[0], compact)
             }
         }
         // Initials only anchor at the start: `y` buried inside `wyyyy` is noise, not an abbreviation.
-        if let initials = reading.initials {
-            keep(query.compact, initials, tiers: [.exact, .prefix])
+        if let initials = reading.preparedInitials {
+            keep(query.compact, initials, anchored: true)
         }
         return best.map { Match(tier: $0.tier, score: $0.score - readingPenalty) }
     }
@@ -73,7 +136,7 @@ enum FuzzyMatch {
     /// Larger than any name-length difference and far below a tier gap, so a direct hit outranks a reading hit of the same tier.
     static let readingPenalty = 1_000
 
-    private static func match(_ q: String, normalizedCandidate c: String) -> Match? {
+    private static func match(_ q: String, normalizedCandidate c: String, literalOnly: Bool = false) -> Match? {
         if c == q { return Match(tier: .exact, score: 100_000) }
         if c.hasPrefix(q) { return Match(tier: .prefix, score: 90_000 - c.count) }
 
@@ -84,8 +147,61 @@ enum FuzzyMatch {
                 score: (atWordStart ? 80_000 : 70_000) - c.count)
         }
 
-        guard let sub = subsequenceScore(Array(q), Array(c)) else { return nil }
+        guard !literalOnly, let sub = subsequenceScore(Array(q), Array(c)) else { return nil }
         return Match(tier: .subsequence, score: sub)
+    }
+
+    /// The same tiers and scores as the `String` path, for text where one byte is one `Character`.
+    private static func asciiMatch(_ q: [UInt8], _ c: [UInt8], literalOnly: Bool) -> Match? {
+        let n = c.count
+        let m = q.count
+        if n == m && c == q { return Match(tier: .exact, score: 100_000) }
+        guard m <= n else { return nil }
+        guard m > 0 else { return Match(tier: .prefix, score: 90_000 - n) }
+        return c.withUnsafeBufferPointer { c in
+            q.withUnsafeBufferPointer { q in
+                if memcmp(c.baseAddress!, q.baseAddress!, m) == 0 {
+                    return Match(tier: .prefix, score: 90_000 - n)
+                }
+                var start = 1
+                while start + m <= n {
+                    if c[start] == q[0] && memcmp(c.baseAddress! + start, q.baseAddress!, m) == 0 {
+                        let atWordStart = !isASCIIAlphanumeric(c[start - 1])
+                        return Match(tier: atWordStart ? .wordStart : .substring,
+                            score: (atWordStart ? 80_000 : 70_000) - n)
+                    }
+                    start += 1
+                }
+                guard !literalOnly else { return nil }
+                var qi = 0
+                var score = 0
+                var run = 0
+                var prev = -2
+                for ci in 0..<n where qi < m && c[ci] == q[qi] {
+                    var bonus = 1
+                    if ci == prev + 1 {
+                        run += 1
+                        bonus += run * 3
+                    } else {
+                        run = 0
+                    }
+                    if ci == 0 {
+                        bonus += 12
+                    } else if !isASCIIAlphanumeric(c[ci - 1]) {
+                        bonus += 8
+                    }
+                    score += bonus
+                    prev = ci
+                    qi += 1
+                }
+                return qi == m ? Match(tier: .subsequence, score: score) : nil
+            }
+        }
+    }
+
+    /// `Character.isLetter || isNumber` restricted to ASCII, where it is exactly letters and digits.
+    private static func isASCIIAlphanumeric(_ byte: UInt8) -> Bool {
+        (byte >= 0x30 && byte <= 0x39) || (byte | 0x20 >= 0x61 && byte | 0x20 <= 0x7A)
     }
 
     /// Score-only form, for callers that rank one field and don't band by match strength.
@@ -95,6 +211,10 @@ enum FuzzyMatch {
 
     static func isExactMatch(_ query: Query, candidate: String) -> Bool {
         query.text == normalized(candidate)
+    }
+
+    static func isExactMatch(_ query: Query, candidate: Candidate) -> Bool {
+        query.text == candidate.text
     }
 
     /// The widest score `match` can return; `SearchRelevance` sizes its bands off this so they never overlap.
@@ -144,18 +264,49 @@ enum FuzzyMatch {
 }
 
 /// Never flatten these into one string — which field matched is what picks the band.
+/// Each field is folded once when it is set, so ranking a list re-folds nothing per keystroke.
 struct SearchFields: Sendable {
     /// The display name, plus anything identifying the entry just as strongly — a snippet's expansion keyword.
-    var names: [String]
+    var names: [String] { didSet { preparedNames = names.map { FuzzyMatch.Candidate($0) } } }
     /// The user's own alias for the entry. Deliberate, so it outranks every vendor-supplied field.
-    var userAlias: String?
+    var userAlias: String? { didSet { preparedUserAlias = userAlias.map { FuzzyMatch.Candidate($0) } } }
     /// Spotlight's `kMDItemAlternateNames`: `iBooks`, `Codex`, `浏览器`.
-    var alternateNames: [String] = []
-    var bundleID: String?
-    var executableName: String?
+    var alternateNames: [String] { didSet { preparedAlternateNames = alternateNames.map { FuzzyMatch.Candidate($0) } } }
+    var bundleID: String? { didSet { prepareBundleID() } }
+    var executableName: String? { didSet { preparedExecutableName = executableName.map { FuzzyMatch.Candidate($0) } } }
     /// How `names` are typed in Latin when they are written in Han, kana or Hangul; built once per entry, never per keystroke.
-    var nameReadings: [SearchReading] = []
+    var nameReadings: [SearchReading]
     var userAliasReading: SearchReading?
+
+    fileprivate private(set) var preparedNames: [FuzzyMatch.Candidate]
+    fileprivate private(set) var preparedUserAlias: FuzzyMatch.Candidate?
+    fileprivate private(set) var preparedAlternateNames: [FuzzyMatch.Candidate]
+    fileprivate private(set) var preparedBundleID: FuzzyMatch.Candidate?
+    fileprivate private(set) var preparedBundleIdentity: FuzzyMatch.Candidate?
+    fileprivate private(set) var preparedExecutableName: FuzzyMatch.Candidate?
+
+    init(
+        names: [String], userAlias: String? = nil, alternateNames: [String] = [], bundleID: String? = nil,
+        executableName: String? = nil, nameReadings: [SearchReading] = [], userAliasReading: SearchReading? = nil
+    ) {
+        self.names = names
+        self.userAlias = userAlias
+        self.alternateNames = alternateNames
+        self.bundleID = bundleID
+        self.executableName = executableName
+        self.nameReadings = nameReadings
+        self.userAliasReading = userAliasReading
+        preparedNames = names.map { FuzzyMatch.Candidate($0) }
+        preparedUserAlias = userAlias.map { FuzzyMatch.Candidate($0) }
+        preparedAlternateNames = alternateNames.map { FuzzyMatch.Candidate($0) }
+        preparedExecutableName = executableName.map { FuzzyMatch.Candidate($0) }
+        prepareBundleID()
+    }
+
+    private mutating func prepareBundleID() {
+        preparedBundleID = bundleID.map { FuzzyMatch.Candidate($0) }
+        preparedBundleIdentity = bundleID.map { FuzzyMatch.Candidate(SearchRelevance.identifyingPart(of: $0)) }
+    }
 }
 
 enum SearchRelevance {
@@ -187,7 +338,7 @@ enum SearchRelevance {
         guard !query.isEmpty else { return 0 }
         var best: Int?
 
-        func consider(_ candidate: String, literal: Band, subsequence: Band?) {
+        func consider(_ candidate: FuzzyMatch.Candidate, literal: Band, subsequence: Band?) {
             guard let match = FuzzyMatch.match(query, candidate: candidate) else { return }
             // Identifier fields pass no subsequence band: "cop" ⊂ "com.apple.Photos" would change *which* apps appear, not just their order.
             guard let band = match.tier.isLiteral ? literal : subsequence else { return }
@@ -200,10 +351,10 @@ enum SearchRelevance {
         }
 
         // The alias is just the strongest field: it matches on the same terms as a display name, literal and subsequence alike, and takes the top band of whichever group it lands in.
-        if let alias = fields.userAlias {
+        if let alias = fields.preparedUserAlias {
             consider(alias, literal: .userAliasLiteral, subsequence: .userAliasSubsequence)
         }
-        for name in fields.names {
+        for name in fields.preparedNames {
             consider(name, literal: .nameLiteral, subsequence: .nameSubsequence)
         }
         // Readings only ever hit literally, so they share the literal band of the field they read.
@@ -213,24 +364,24 @@ enum SearchRelevance {
         for reading in fields.nameReadings {
             considerReading(reading, band: .nameLiteral)
         }
-        for alternate in fields.alternateNames {
+        for alternate in fields.preparedAlternateNames {
             consider(alternate, literal: .alternateNameLiteral, subsequence: .alternateNameSubsequence)
         }
-        if let bundleID = fields.bundleID {
-            consider(identifyingPart(of: bundleID), literal: .bundleID, subsequence: nil)
+        if let bundleID = fields.preparedBundleID, let identity = fields.preparedBundleIdentity {
+            consider(identity, literal: .bundleID, subsequence: nil)
             // A pasted identifier should still resolve, which the trimmed form alone can't do.
             if FuzzyMatch.isExactMatch(query, candidate: bundleID) {
                 best = max(best ?? Int.min, Band.bundleID.offset + FuzzyMatch.maximumScore)
             }
         }
-        if let executableName = fields.executableName {
+        if let executableName = fields.preparedExecutableName {
             consider(executableName, literal: .executableName, subsequence: nil)
         }
         return best
     }
 
     /// `apple.Photos` for `com.apple.Photos` — the leading reverse-DNS component carries no identity, and `com` alone prefixes nearly every installed app.
-    private static func identifyingPart(of bundleID: String) -> String {
+    fileprivate static func identifyingPart(of bundleID: String) -> String {
         guard let dot = bundleID.firstIndex(of: ".") else { return bundleID }
         return String(bundleID[bundleID.index(after: dot)...])
     }
@@ -270,6 +421,10 @@ struct SearchReading: Sendable, Hashable {
     let compact: [String]
     /// One letter per Han syllable and Latin words whole — `wx`, `qqyy`; nil for a name with no Han.
     let initials: String?
+    /// The forms above folded once, so matching a reading takes the byte path on every keystroke.
+    fileprivate let preparedSpaced: [FuzzyMatch.Candidate]
+    fileprivate let preparedCompact: [FuzzyMatch.Candidate]
+    fileprivate let preparedInitials: FuzzyMatch.Candidate?
 
     /// Nil for a name with nothing to read, which is every Latin name: that path is one scan of its scalars.
     init?(_ name: String) {
@@ -306,6 +461,9 @@ struct SearchReading: Sendable, Hashable {
             ? words.map { $0.isHan ? String($0.syllables.compactMap(\.first)) : $0.syllables.joined() }.joined()
                 .replacingOccurrences(of: " ", with: "")
             : nil
+        preparedSpaced = spaced.map { FuzzyMatch.Candidate(normalized: $0) }
+        preparedCompact = compact.map { FuzzyMatch.Candidate(normalized: $0) }
+        preparedInitials = initials.map { FuzzyMatch.Candidate(normalized: $0) }
     }
 
     /// A name transcribes in about half a millisecond, so a rescan reuses what the last pass already read.

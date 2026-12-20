@@ -223,8 +223,11 @@ enum IconCache {
 
 @MainActor
 final class AppIndex: ObservableObject {
-    @Published private(set) var apps: [AppEntry] = []
-    @Published private(set) var menuItems: [AppEntry] = []
+    @Published private(set) var apps: [AppEntry] = [] { didSet { appFields = apps.map(\.searchFields) } }
+    @Published private(set) var menuItems: [AppEntry] = [] { didSet { menuItemFields = menuItems.map(\.searchFields) } }
+    /// Each entry's fields folded once per scan, index for index with `apps` and `menuItems`, so a keystroke folds only aliases.
+    private var appFields: [SearchFields] = []
+    private var menuItemFields: [SearchFields] = []
 
     func setMenuItems(_ entries: [AppEntry]) {
         guard menuItems != entries else { return }
@@ -386,11 +389,14 @@ final class AppIndex: ObservableObject {
     private func rank(_ q: String, limit: Int, includeMenus: Bool) -> [AppEntry] {
         let learned = ranking.boosts(query: q)
         let query = FuzzyMatch.Query(q, romanized: true)
-        let scored = (apps + (includeMenus ? menuItems : [])).compactMap { app -> (AppEntry, Int)? in
+        let entries = zip(apps, appFields) + (includeMenus ? Array(zip(menuItems, menuItemFields)) : [])
+        let scored = entries.compactMap { app, prepared -> (AppEntry, Int)? in
             // Folded in here rather than stored on the entry: an alias edit must not force a rescan.
-            var fields = app.searchFields
-            fields.userAlias = aliases.alias(for: app.preferenceKey)
-            fields.userAliasReading = fields.userAlias.flatMap { mainReadings.reading(for: $0) }
+            var fields = prepared
+            if let alias = aliases.alias(for: app.preferenceKey) {
+                fields.userAlias = alias
+                fields.userAliasReading = mainReadings.reading(for: alias)
+            }
             guard let score = SearchRelevance.score(query: query, fields: fields) else {
                 return nil
             }
