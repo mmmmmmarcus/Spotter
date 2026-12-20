@@ -43,7 +43,9 @@ final class ScreenshotElementInspector: @unchecked Sendable {
     }
 
     private func hitTest(point: CGPoint, pid: pid_t) -> (chain: [ScreenshotElementNode], optedIn: Bool) {
-        guard AXIsProcessTrusted() else { return ([], false) }
+        // A self-query would run Spotter's own AppKit/SwiftUI accessibility code on this queue; it broke the Settings window.
+        guard ScreenshotElementPicker.inspectsAccessibility(ofOwner: pid, selfPID: getpid()), AXIsProcessTrusted()
+        else { return ([], false) }
         let (application, optedIn) = application(for: pid)
         var hit: AXUIElement?
         guard AXUIElementCopyElementAtPosition(application, Float(point.x), Float(point.y), &hit) == .success,

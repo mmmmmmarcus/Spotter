@@ -63,6 +63,7 @@ TESTS=(
     menu-typeahead
     screenshot
     screenshot-interaction
+    screenshot-ocr
 )
 
 usage() {
@@ -413,6 +414,11 @@ run_harness() {
                 Spotter/Plugins/Screenshot/ScreenshotCursor.swift \
                 Spotter/Plugins/Screenshot/ScreenshotSelectionView.swift Spotter/Plugins/Screenshot/ScreenshotPointerCapture.swift \
                 Tools/screenshot-interaction-test.swift -o "$output" && "$output"
+            ;;
+        screenshot-ocr)
+            swiftc -swift-version 6 -parse-as-library Spotter/Plugins/Screenshot/ScreenshotTextLayout.swift \
+                Spotter/Plugins/Screenshot/ScreenshotTextRecognizer.swift \
+                Tools/screenshot-ocr-test.swift -o "$output" && "$output"
             ;;
         screenshot)
             swiftc -swift-version 6 -framework CoreGraphics -framework CoreText \

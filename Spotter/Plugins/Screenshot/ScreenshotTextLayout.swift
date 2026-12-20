@@ -1,9 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// Assembles recognized text fragments back into reading order. Vision returns observations in no
-/// useful order, so joining them as they arrive scrambles anything with more than one line. Pure, so
-/// the harness can pin the ordering against shapes a real capture would produce.
+/// Turns recognizer output into clipboard text: Live Text's transcript, or the Vision fallback's unordered fragments.
 enum ScreenshotTextLayout {
     /// One recognized fragment: its string and its box in Vision's normalized space, where the
     /// origin is bottom-left and both axes run 0...1.
@@ -20,6 +18,21 @@ enum ScreenshotTextLayout {
     /// Fragments whose vertical spans overlap by at least this much of the shorter one count as the
     /// same line. Generous enough for mixed font sizes, tight enough to keep stacked rows apart.
     static let lineOverlap: CGFloat = 0.3
+
+    /// Live Text's transcript is already in reading order but scatters blank lines and trailing spaces between rows.
+    static func text(fromTranscript transcript: String) -> String {
+        transcript.split(whereSeparator: \.isNewline)
+            .map { asciiBrackets(in: $0.trimmingCharacters(in: .whitespaces)) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+    }
+
+    /// With Chinese leading, Live Text writes "(code 404)" as "（code 404）"; a full-width pair around pure ASCII goes back to ASCII.
+    static func asciiBrackets(in line: String) -> String {
+        line
+            .replacing(/（([\x20-\x7E]*)）/) { "(\($0.1))" }
+            .replacing(/［([\x20-\x7E]*)］/) { "[\($0.1)]" }
+    }
 
     /// Top-to-bottom, then left-to-right within each line, joined by newlines.
     static func text(from fragments: [Fragment]) -> String {

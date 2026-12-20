@@ -310,6 +310,9 @@ enum Theme {
         static let screenshotSizeLabelBackground = adaptive(
             dark: .black.opacity(0.65), light: .black.opacity(0.65))
         static let screenshotSizeLabelText = adaptive(dark: .white, light: .white)
+        /// The OCR pointer paints the camera's lens and flash out in its body black and sets a white "Aa" there, in both appearances.
+        static let screenshotCursorBody = adaptive(dark: .black, light: .black)
+        static let screenshotCursorGlyph = adaptive(dark: .white, light: .white)
         /// The Notes tint ramp. Each tint keeps its own pair of stops rather than one color at two
         /// alphas: a hue that reads right over the dark window material turns muddy over the light
         /// one, so the light stop is the deeper, less luminous version of the same color.

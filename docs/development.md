@@ -597,6 +597,18 @@ swiftc -swift-version 6 Spotter/Core/SelectedTextReader.swift \
 Uses a private pasteboard and constructed (never posted) CGEvents to check empty Chromium selections,
 asynchronous copy payloads, clipboard restoration and Hyper-safe copy modifiers.
 
+### Screenshot text recognition
+
+```sh
+swiftc -swift-version 6 -parse-as-library Spotter/Plugins/Screenshot/ScreenshotTextLayout.swift \
+    Spotter/Plugins/Screenshot/ScreenshotTextRecognizer.swift \
+    Tools/screenshot-ocr-test.swift -o /tmp/screenshot-ocr-test && /tmp/screenshot-ocr-test
+```
+
+Runs the real on-device Live Text engine over rendered mixed Chinese and English: it pins the engine,
+a first read with no cold model load (under 8 s; Vision's took about 27 s), at least ten of twelve
+lines exact, 97% character accuracy, reading order, clean lines and an empty result for a blank capture.
+
 ### Screenshot focus regression
 
 ```sh

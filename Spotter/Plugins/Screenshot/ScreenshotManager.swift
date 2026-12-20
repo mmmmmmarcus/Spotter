@@ -494,7 +494,8 @@ final class ScreenshotManager: ObservableObject {
         guard let window = ScreenshotWindowPicker.target(
             at: point, in: hover.windows, excluding: captureChromeWindowIDs())
         else { return clearHover() }
-        guard window.ownerPID > 0 else {
+        // Over Spotter's own windows (Settings, Notes…) only the window is offered; see inspectsAccessibility.
+        guard ScreenshotElementPicker.inspectsAccessibility(ofOwner: window.ownerPID, selfPID: getpid()) else {
             return applyHover(chain: [], point: point, window: window, appKitPoint: appKitPoint)
         }
         hover.inFlight = true
@@ -636,9 +637,11 @@ final class ScreenshotManager: ObservableObject {
             guard !Task.isCancelled else { return }
             do {
                 let image = try await Self.snapshotImage(snapshot, in: rect, scale: .retina)
-                let text = try await Task.detached(priority: .userInitiated) {
-                    try ScreenshotTextRecognizer.text(in: image)
-                }.value
+                let startedAt = ProcessInfo.processInfo.systemUptime
+                let text = try await ScreenshotTextRecognizer.text(in: image)
+                let elapsed = Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1000)
+                let engine = ScreenshotTextRecognizer.usesLiveText ? "Live Text" : "Vision"
+                AppLog.info("screenshot", "Text recognition took \(elapsed) ms with \(engine).")
                 guard !Task.isCancelled else { return }
                 captureTask = nil
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

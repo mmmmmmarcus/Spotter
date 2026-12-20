@@ -314,6 +314,11 @@ private enum ScreenshotTest {
                 && ScreenshotElementPicker.index(after: 0, steps: 1, count: 0) == 0,
             "scroll steps clamp between the leaf and the window")
         check(
+            ScreenshotElementPicker.inspectsAccessibility(ofOwner: 4321, selfPID: 1234)
+                && !ScreenshotElementPicker.inspectsAccessibility(ofOwner: 1234, selfPID: 1234)
+                && !ScreenshotElementPicker.inspectsAccessibility(ofOwner: 0, selfPID: 1234),
+            "hover picking never queries Spotter's own windows, or a window with no owner, through Accessibility")
+        check(
             ScreenshotElementPicker.isClick(from: CGPoint(x: 10, y: 10), to: CGPoint(x: 13, y: 7))
                 && !ScreenshotElementPicker.isClick(from: CGPoint(x: 10, y: 10), to: CGPoint(x: 14, y: 10)),
             "a press that travels under four points is a click, beyond it a drag")
@@ -491,6 +496,20 @@ private enum ScreenshotTest {
                 of: CGRect(x: 0, y: 0, width: 1, height: 0.1),
                 and: CGRect(x: 0, y: 0, width: 1, height: 0.1)) == 1,
             "identical spans score a full overlap")
+        check(
+            ScreenshotTextLayout.text(fromTranscript: "\n\nLine 1  \n\n\n  第二行\r\nThird\n\n")
+                == "Line 1\n第二行\nThird",
+            "a Live Text transcript loses its stray blank lines and edge spaces but keeps its order")
+        check(ScreenshotTextLayout.text(fromTranscript: "  \n\n ").isEmpty, "a blank transcript is empty text")
+        check(ScreenshotTextLayout.text(fromTranscript: "a  b") == "a  b", "spacing inside a line is left alone")
+        check(
+            ScreenshotTextLayout.text(fromTranscript: "Error: file not found （code 404） ［x］")
+                == "Error: file not found (code 404) [x]",
+            "full-width brackets around ASCII return to ASCII")
+        check(
+            ScreenshotTextLayout.text(fromTranscript: "请注意（重要）和（v1.0 版本）")
+                == "请注意（重要）和（v1.0 版本）",
+            "full-width brackets around Chinese stay full-width")
 
         let stamp = Date(timeIntervalSince1970: 1_785_000_000)
         let tokyo = TimeZone(identifier: "Asia/Tokyo")!

@@ -127,6 +127,12 @@ struct ThemeTests {
         check(
             "screenshotSizeLabelText", Theme.Colors.screenshotSizeLabelText,
             darkWhite: true, darkAlpha: 1.0, lightWhite: true, lightAlpha: 1.0)
+        check(
+            "screenshotCursorBody", Theme.Colors.screenshotCursorBody,
+            darkWhite: false, darkAlpha: 1.0, lightWhite: false, lightAlpha: 1.0)
+        check(
+            "screenshotCursorGlyph", Theme.Colors.screenshotCursorGlyph,
+            darkWhite: true, darkAlpha: 1.0, lightWhite: true, lightAlpha: 1.0)
 
         // Selection must always beat hover, in both appearances — the shared row `fill` precedence
         // is meaningless if the two read the same weight.

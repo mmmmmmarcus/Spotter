@@ -39,7 +39,11 @@ struct ScreenshotInteractionTests {
         check(ScreenshotCaptureMode.window.toggling(.ocr) == .ocr && ScreenshotCaptureMode.ocr.toggling(.window) == .window,
             "Tab and Space switch straight across from each other's mode")
         check(ScreenshotCaptureMode.allCases == [.screenshot, .ocr, .window], "the colour picker is no longer a mode")
-        check(ScreenshotCursor.cursor(for: .ocr) === NSCursor.iBeam, "OCR mode uses the system I-beam")
+        let ocrCursor = ScreenshotCursor.cursor(for: .ocr)
+        check(ocrCursor !== NSCursor.iBeam && ocrCursor !== ScreenshotCursor.camera,
+            "OCR mode uses its own lens-less text camera rather than the I-beam or the plain camera")
+        check(ocrCursor.hotSpot == ScreenshotCursor.camera.hotSpot && ocrCursor.image.size == ScreenshotCursor.camera.image.size,
+            "the text camera keeps the camera's size and hotspot, so switching to OCR never shifts the click point")
         check(ScreenshotCursor.cursor(for: .screenshot) === ScreenshotCursor.camera
             && ScreenshotCursor.cursor(for: .window) === ScreenshotCursor.camera
             && ScreenshotCursor.camera !== NSCursor.crosshair,

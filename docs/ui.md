@@ -139,6 +139,8 @@ Black at a given alpha reads heavier than white, so the light column is a tuned 
 | `screenshotSelectionOverlay` | white 0.05 | black 0.05 | selected capture region fill            |
 | `screenshotSizeLabelBackground` | black 0.65 | black 0.65 | drag size readout pill                 |
 | `screenshotSizeLabelText` | white 1.00 | white 1.00 | drag size readout digits               |
+| `screenshotCursorBody` | black 1.00 | black 1.00 | OCR pointer lens and flash cover       |
+| `screenshotCursorGlyph` | white 1.00 | white 1.00 | OCR pointer "Aa" glyph                 |
 
 `glassFrost` is the one token that stays white in both: it brightens the glass, and a dark tint over
 light glass reads as a shadow rather than frost.
@@ -345,8 +347,8 @@ Screenshot is deliberately outside the palette surface: one transparent AppKit p
 display only for the duration of an explicit capture. The panels are non-activating, accept the first
 mouse click and leave the current app frontmost. For the bounded session the system pointer is replaced
 by macOS's own cursors — the **Window and menu screenshot camera** in screenshot and window mode, read
-from HIServices' `screenshotwindow` resource with its own hotspot and shadow, and the system I-beam in
-OCR mode. It is not a second shape painted into the overlay. While dragging, a `screenshotSizeLabel*`
+from HIServices' `screenshotwindow` resource with its own hotspot and shadow; OCR mode paints its lens
+and flash out in `screenshotCursorBody` and sets a `screenshotCursorGlyph` "Aa" where the lens was. It is not a second shape painted into the overlay. While dragging, a `screenshotSizeLabel*`
 pill beside the pointer reads the region's size as `213×314`. Full-display cursor
 rects plus active-always mouse-move and explicit drag updates prevent Option-key release or the
 previous app's cursor rect from restoring the arrow before mouse-down, the window server is allowed

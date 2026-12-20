@@ -366,7 +366,7 @@ shell-command feature; do not use shell commands as an internal plugin API.
   in any mode copies a hex colour sample. Images land on the system
   clipboard; capture is one-shot and protected by macOS Screen Recording permission. A temporary
   Accessibility-backed pointer tap prevents selection clicks from dismissing the underlying UI. The
-  pointers are macOS's own screenshot camera and I-beam.
+  pointer is macOS's own screenshot camera, with "Aa" in place of its lens in OCR mode.
   The display stays visually unchanged; a one-alpha-step hit surface keeps the panel interactive,
   while a dragged region receives an exact 5% overlay. A default-on synced preference gives the
   overlay, selection border and output pixels a 4px radius. The editor reserves separate side columns

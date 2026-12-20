@@ -43,6 +43,11 @@ enum ScreenshotElementPicker {
         return min(max(index + steps, 0), count - 1)
     }
 
+    /// Never Spotter itself: macOS answers a process's AX query about itself on the calling thread, running AppKit/SwiftUI off main.
+    static func inspectsAccessibility(ofOwner ownerPID: Int32, selfPID: Int32) -> Bool {
+        ownerPID > 0 && ownerPID != selfPID
+    }
+
     static func isClick(from start: CGPoint, to end: CGPoint) -> Bool {
         abs(end.x - start.x) < clickTolerance && abs(end.y - start.y) < clickTolerance
     }

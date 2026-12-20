@@ -46,9 +46,13 @@ exercises focus preservation, intercepted coordinates, drag clamping and right-b
 Actual preservation of each third-party/system transient surface still requires real-machine testing.
 
 The selection view replaces the system pointer for the bounded session, then restores the exact
-previous cursor on every exit path. The pointers are macOS's own (owner decision, Dec 2026): the
-**Window and menu screenshot camera** in screenshot and window mode, and the system **I-beam** in OCR
-mode. NSCursor exposes the I-beam but no camera, so `ScreenshotCursor` reads the camera from the same
+previous cursor on every exit path. The pointer is macOS's own **Window and menu screenshot camera**
+(owner decision, Dec 2026) in every mode. In OCR mode the camera's lens and flash dot are painted out
+in its body black and a white 9.5-point bold `textformat` "Aa" sits where the lens was, so the pointer
+says "a screenshot that yields text" (owner request, replacing the I-beam, which read as plain text
+selection). The covers are measured on the 28×25-point system artwork; should macOS ship a resource of
+another size, OCR falls back to the I-beam rather than misplacing them. Size and hotspot match the
+plain camera, so switching modes never moves the click point. NSCursor exposes no camera, so `ScreenshotCursor` reads the camera from the same
 HIServices `cursors/screenshotwindow` resource the system screenshot tool draws — its `cursor.pdf`
 and the hotspot in its `info.plist` — and bakes in the drop shadow that plist describes, since a
 plain `NSCursor` image gets none from the window server. A system without that resource logs and
@@ -87,7 +91,7 @@ Dec 2026, replacing the Space cycle through screenshot → OCR → colour picker
 | Mode | Enter | Left click | Left drag | Pointer |
 | --- | --- | --- | --- | --- |
 | Screenshot | start, or the active mode's key again | the highlighted element | a region | camera |
-| OCR | **Tab** | the highlighted element's text | a region's text | I-beam |
+| OCR | **Tab** | the highlighted element's text | a region's text | camera with "Aa" lens |
 | Window | **Space** | the highlighted window, or the display where there is none | — | camera |
 
 The two keys never conflict: Tab always means OCR and Space always means window capture, whatever
@@ -122,7 +126,12 @@ transparent overlay. Spotter does the same natively. The window under the pointe
 window list taken when the selection opens — the screen is frozen, so it cannot change — filtered by
 `ScreenshotWindowPicker` exactly as right-click capture is. Its owner's application element is then
 asked `AXUIElementCopyElementAtPosition`, app-scoped so the capture's own overlay can never answer,
-and the parent chain is walked up to the window. `ScreenshotElementInspector` runs that IPC on its own
+and the parent chain is walked up to the window. **Spotter's own windows are never queried** (fixed in
+1.7.51): macOS answers a process's Accessibility query about *itself* in-process, on the calling
+thread, so the background hit test ran Settings' AppKit and SwiftUI accessibility code off the main
+thread and broke the window. Over Settings, Notes or any other Spotter window the box is the whole
+window; `ScreenshotElementPicker.inspectsAccessibility` holds that rule, the inspector re-checks it,
+and the pure harness pins it. `ScreenshotElementInspector` runs that IPC on its own
 serial queue with a 0.1-second messaging timeout, one request in flight and only the latest pointer
 position kept, so a slow or hung app costs a stale highlight and never a stalled pointer.
 
@@ -202,34 +211,43 @@ editor is a deliberate edit of an entry history already holds.
 
 ## Text recognition (OCR mode)
 
-Tab enters OCR mode and Tab again leaves it. The pointer becomes the system I-beam, the sign for
-text. Dragging and element clicks behave exactly as in screenshot mode — the two share
+Tab enters OCR mode and Tab again leaves it. The pointer keeps the camera with "Aa" in place of
+its lens. Dragging and element clicks behave exactly as in screenshot mode — the two share
 `isDragSelection` — and a right click still samples a colour. On release the pixels are captured
-only to be read: Vision recognizes the text, the image is dropped, and the text alone goes to the
+only to be read: Live Text recognizes the text, the image is dropped, and the text alone goes to the
 clipboard. "Text Copied" reports through the plain command HUD, and a selection with nothing legible
 in it reports "No Text Found" as a no-op without touching the clipboard.
 
 Recognition always captures at Retina regardless of the **Resolution** setting: accuracy tracks pixel
-density and no image is kept, so honouring `1x` here would cost accuracy and save nothing. Vision
-runs off the main actor and returns a plain `String`. Languages are pinned to Simplified Chinese and
-English (owner decision, Nov 2026), in that order. Auto-detection and an English-first list both
-misread the Chinese in lines that mix the two scripts, while Chinese-first reads Latin text correctly
-too. The cost is speed on large regions (about 1 s instead of 0.6 s for a full 1600×900-point
-region). Other scripts (Japanese, Korean, Cyrillic, …) are not recognized.
+density and no image is kept, so honouring `1x` here would cost accuracy and save nothing.
+
+The engine is the system's **Live Text** (VisionKit `ImageAnalyzer`, text only) since Dec 2026, owner
+request. It replaced a direct Vision `VNRecognizeTextRequest`, which reloaded its model on the first
+read after idle — about 27 seconds, measured repeatedly, and seen in the log as 30–36 s OCR captures —
+and took about 0.8 s warm on a full screen. Live Text reads the same mixed text in about 0.25–0.4 s
+with no cold load, and scored as accurately or better on rendered mixed Chinese and English (about 99%
+of characters). Languages stay pinned to Simplified Chinese then English (owner decision, Nov 2026):
+an English-first list misreads Chinese in mixed lines. Each read logs its duration and engine.
+Other scripts (Japanese, Korean, Cyrillic, …) are not recognized.
+
+The macOS `ImageAnalysis` exposes only a transcript, already in reading order. The pure
+`ScreenshotTextLayout.text(fromTranscript:)` drops the blank lines and edge spaces Live Text scatters
+between rows, and turns a full-width bracket pair around pure ASCII back into ASCII — with Chinese
+leading, Live Text writes `(code 404)` as `（code 404）` — while Chinese brackets stay full-width. A Mac
+whose hardware Live Text does not support falls back to the Vision request, whose unordered fragments
+`ScreenshotTextLayout.text(from:)` reassembles. Live Text merges consecutive identical lines, which
+real captures rarely contain.
 
 Unlike every other Spotter clipboard write, recognized text is **not** stamped with the internal
 marker, so it enters clipboard history (owner decision, Aug 2026). It is the user's own text and
 history is exactly where it belongs, whereas an image capture already has a thumbnail, a pin and an
 editor to return to.
 
-Nothing here needs a new permission or a consent gate: Vision is on-device and offline, and it reads
+Nothing here needs a new permission or a consent gate: Live Text is on-device and offline, and it reads
 exactly the pixels the existing Screen Recording grant already covers.
 
-The pure `ScreenshotTextLayout` puts the fragments back in reading order — Vision returns them in no
-useful order, so joining them as they arrive scrambles anything longer than a line. It groups by
-vertical overlap measured against the *shorter* fragment, so a tall heading does not swallow the row
-beneath it, then sorts lines top-to-bottom and each line left-to-right. Its harness pins the
-ordering, the empty cases and the heading-versus-body grouping.
+`Tools/screenshot-ocr-test.swift` runs the real engine over rendered mixed-language text, and the
+pure harness pins both `ScreenshotTextLayout` paths.
 
 ## Colour picker
 
