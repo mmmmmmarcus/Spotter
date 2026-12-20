@@ -18,7 +18,7 @@ enum FileSearchPlugin {
                     return PluginPaletteSnapshot(
                         sectionTitle: "Files", items: [], emptyMessage: "Plugin unavailable")
                 }
-                return snapshot(session: core.fileSearch, query: query)
+                return snapshot(session: core.fileSearch, indexer: core.fileIndexer, query: query)
             },
             performPrimaryAction: { [weak core] itemID in
                 guard let core, let result = result(itemID: itemID, session: core.fileSearch) else {
@@ -40,18 +40,22 @@ enum FileSearchPlugin {
             },
             onOpen: { [weak core] in
                 guard let core else { return }
+                core.fileIndexer.ensureIndex()
                 core.fileSearch.observe(core.palette.$query)
                 core.fileSearch.search(core.palette.query)
             },
             onClose: { [weak core] in core?.fileSearch.stop() },
             observeChanges: { [weak core] invalidate in
-                core?.fileSearch.objectWillChange.sink { invalidate() } ?? AnyCancellable {}
+                guard let core else { return AnyCancellable {} }
+                return core.fileSearch.objectWillChange
+                    .merge(with: core.fileIndexer.objectWillChange)
+                    .sink { invalidate() }
             })
         return PluginRegistration(
             metadata: PluginMetadata(
                 id: .fileSearch,
                 name: "File Search",
-                summary: "Find files and folders by name through the system Spotlight index.",
+                summary: "Find files and folders by name through Spotter's own filename index.",
                 systemImage: "doc.text.magnifyingglass",
                 tint: .teal),
             shortcutActions: [PluginActionRegistration(key: .openFileSearch, perform: open)],
@@ -62,11 +66,37 @@ enum FileSearchPlugin {
                     perform: open)
             ],
             paletteScreen: screen,
+            onStart: { [weak core] in
+                guard let core else { return }
+                core.fileIndexer.onIndexChanged = { [weak core] in core?.fileSearch.refresh() }
+                core.fileIndexer.start()
+            },
             settingsView: { AnyView(FileSearchSettingsView()) })
     }
 
-    private static func snapshot(session: FileSearchSession, query: String) -> PluginPaletteSnapshot {
+    private static func snapshot(
+        session: FileSearchSession, indexer: FileIndexer, query: String
+    ) -> PluginPaletteSnapshot {
         let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !indexer.hasIndex {
+            switch indexer.status {
+            case .building(let items):
+                return PluginPaletteSnapshot(
+                    sectionTitle: "Files", items: [], isLoading: true,
+                    loadingMessage: "Indexing files… \(items.formatted()) found",
+                    emptyMessage: "")
+            case .loading:
+                return PluginPaletteSnapshot(
+                    sectionTitle: "Files", items: [], isLoading: true,
+                    loadingMessage: "Loading the file index…", emptyMessage: "")
+            case .failed:
+                return PluginPaletteSnapshot(
+                    sectionTitle: "Files", items: [],
+                    errorMessage: "Spotter couldn't read the folders it indexes", emptyMessage: "")
+            case .idle, .ready:
+                break
+            }
+        }
         let items = session.results.map { result in
             PluginPaletteItem(
                 id: result.id,
@@ -77,10 +107,9 @@ enum FileSearchPlugin {
         }
         return PluginPaletteSnapshot(
             sectionTitle: "Files", items: items,
-            // Previous rows stay visible while the next search runs — Spotlight takes most of a second, and blanking the list on every keystroke reads as breakage.
+            // Previous rows stay visible while the next search runs; an empty list says Searching rather than flashing No Match.
             isLoading: session.state == .searching,
             loadingMessage: "Searching…",
-            errorMessage: session.state == .failed ? "Spotlight could not run that search" : nil,
             emptyMessage: typed.isEmpty ? "Type to search files" : "No files match “\(typed)”")
     }
 

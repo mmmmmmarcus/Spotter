@@ -20,9 +20,18 @@ enum FuzzyMatch {
     /// A query folded once, so ranking a list doesn't re-fold the same string for every candidate field.
     struct Query: Sendable {
         fileprivate let text: String
+        /// The text without spaces, compared against a reading's run-together form: `wei xin` → `weixin`.
+        fileprivate let compact: String
+        /// Set only for a query mixing Latin with Han, kana or Hangul (`wei信`), read the way names are.
+        fileprivate let reading: SearchReading?
         var isEmpty: Bool { text.isEmpty }
 
-        init(_ raw: String) { text = FuzzyMatch.normalized(raw) }
+        /// `romanized` reads a mixed-script query as Latin; leave it off where nothing carries a `SearchReading`.
+        init(_ raw: String, romanized: Bool = false) {
+            text = FuzzyMatch.normalized(raw)
+            compact = text.contains(" ") ? text.replacingOccurrences(of: " ", with: "") : text
+            reading = romanized && SearchReading.isMixedScript(raw) ? SearchReading(raw) : nil
+        }
     }
 
     /// Tiered relevance (higher is better), or nil when the query doesn't match; tiers are spaced so a better kind always wins.
@@ -31,10 +40,40 @@ enum FuzzyMatch {
     }
 
     static func match(_ query: Query, candidate: String) -> Match? {
-        let q = query.text
-        let c = normalized(candidate)
-        guard !q.isEmpty else { return Match(tier: .exact, score: 0) }
+        guard !query.isEmpty else { return Match(tier: .exact, score: 0) }
+        return match(query.text, normalizedCandidate: normalized(candidate))
+    }
 
+    /// A name's reading, literal tiers only and demoted by `readingPenalty`, so the name itself wins at equal strength.
+    static func match(_ query: Query, reading: SearchReading) -> Match? {
+        guard !query.isEmpty else { return Match(tier: .exact, score: 0) }
+        var best: Match?
+        func keep(_ query: String, _ candidate: String, tiers: Set<Tier>) {
+            guard let match = match(query, normalizedCandidate: candidate), tiers.contains(match.tier),
+                match.score > best?.score ?? .min
+            else { return }
+            best = match
+        }
+        let literal: Set<Tier> = [.exact, .prefix, .wordStart, .substring]
+        for (spaced, compact) in zip(reading.spaced, reading.compact) {
+            keep(query.text, spaced, tiers: literal)
+            keep(query.compact, compact, tiers: literal)
+            if let mixed = query.reading {
+                keep(mixed.spaced[0], spaced, tiers: literal)
+                keep(mixed.compact[0], compact, tiers: literal)
+            }
+        }
+        // Initials only anchor at the start: `y` buried inside `wyyyy` is noise, not an abbreviation.
+        if let initials = reading.initials {
+            keep(query.compact, initials, tiers: [.exact, .prefix])
+        }
+        return best.map { Match(tier: $0.tier, score: $0.score - readingPenalty) }
+    }
+
+    /// Larger than any name-length difference and far below a tier gap, so a direct hit outranks a reading hit of the same tier.
+    static let readingPenalty = 1_000
+
+    private static func match(_ q: String, normalizedCandidate c: String) -> Match? {
         if c == q { return Match(tier: .exact, score: 100_000) }
         if c.hasPrefix(q) { return Match(tier: .prefix, score: 90_000 - c.count) }
 
@@ -62,7 +101,7 @@ enum FuzzyMatch {
     static let maximumScore = 100_000
 
     /// App metadata can contain invisible bidirectional/zero-width format scalars (WhatsApp's display name starts with U+200E); they must not demote an otherwise-visible prefix match.
-    private static func normalized(_ value: String) -> String {
+    fileprivate static func normalized(_ value: String) -> String {
         let scalars = value.unicodeScalars.filter {
             $0.properties.generalCategory != .format
         }
@@ -114,6 +153,9 @@ struct SearchFields: Sendable {
     var alternateNames: [String] = []
     var bundleID: String?
     var executableName: String?
+    /// How `names` are typed in Latin when they are written in Han, kana or Hangul; built once per entry, never per keystroke.
+    var nameReadings: [SearchReading] = []
+    var userAliasReading: SearchReading?
 }
 
 enum SearchRelevance {
@@ -135,6 +177,7 @@ enum SearchRelevance {
     static let bandStride = 10 * FuzzyMatch.maximumScore
 
     /// Base relevance from the strongest matching field, or nil when no field matches.
+    /// Never reads a mixed-script query: this form folds per call, and a reading per candidate is the cost `Query` exists to pay once.
     static func score(query: String, fields: SearchFields) -> Int? {
         score(query: FuzzyMatch.Query(query), fields: fields)
     }
@@ -151,12 +194,24 @@ enum SearchRelevance {
             best = max(best ?? Int.min, band.offset + match.score)
         }
 
+        func considerReading(_ reading: SearchReading, band: Band) {
+            guard let match = FuzzyMatch.match(query, reading: reading) else { return }
+            best = max(best ?? Int.min, band.offset + match.score)
+        }
+
         // The alias is just the strongest field: it matches on the same terms as a display name, literal and subsequence alike, and takes the top band of whichever group it lands in.
         if let alias = fields.userAlias {
             consider(alias, literal: .userAliasLiteral, subsequence: .userAliasSubsequence)
         }
         for name in fields.names {
             consider(name, literal: .nameLiteral, subsequence: .nameSubsequence)
+        }
+        // Readings only ever hit literally, so they share the literal band of the field they read.
+        if let reading = fields.userAliasReading {
+            considerReading(reading, band: .userAliasLiteral)
+        }
+        for reading in fields.nameReadings {
+            considerReading(reading, band: .nameLiteral)
         }
         for alternate in fields.alternateNames {
             consider(alternate, literal: .alternateNameLiteral, subsequence: .alternateNameSubsequence)
@@ -205,4 +260,211 @@ extension SearchFields {
     private static func isPlaceholder(_ name: String) -> Bool {
         name.contains("_") && !name.contains(where: { $0.isLowercase || $0.isWhitespace })
     }
+}
+
+/// A name written in Han, kana or Hangul as it is typed in Latin — `微信` as `wei xin`, `weixin` and `wx`. Adapted from Tinycast's `ScriptRomanization` (AGPL-3.0); see docs/vendor/tinycast-launcher.md.
+struct SearchReading: Sendable, Hashable {
+    /// Words one space apart; when a Han syllable carries ü, a second entry spells it `u` where the first has `v`.
+    let spaced: [String]
+    /// `spaced` run together, index for index.
+    let compact: [String]
+    /// One letter per Han syllable and Latin words whole — `wx`, `qqyy`; nil for a name with no Han.
+    let initials: String?
+
+    /// Nil for a name with nothing to read, which is every Latin name: that path is one scan of its scalars.
+    init?(_ name: String) {
+        guard let script = Self.script(of: name) else { return nil }
+        let words: [Word]
+        switch script {
+        case .han:
+            let simplified = Self.words(in: name, locale: "zh_Hans")
+            // Hans reads 音樂 a character at a time (`yin le`), so a lone-character Han word sends it to Hant's dictionary.
+            if simplified.contains(where: { $0.isHan && $0.syllables.count == 1 }) {
+                let traditional = Self.words(in: name, locale: "zh_Hant")
+                words = traditional.count < simplified.count ? traditional : simplified
+            } else {
+                words = simplified
+            }
+        // The tokenizer reads kanji with their Japanese readings here, which ICU's Mandarin cannot.
+        case .japanese: words = Self.words(in: name, locale: "ja")
+        case .hangul: words = Self.words(in: name, locale: "ko")
+        }
+        let syllables = words.flatMap(\.syllables)
+        guard !syllables.isEmpty else { return nil }
+        var spacedForms = [syllables.joined(separator: " ")]
+        // The tokenizer spells ü as `v`, the way pinyin keyboards type it; `lu` for 绿 is the other habit.
+        if words.contains(where: { $0.isHan && $0.syllables.contains { $0.contains("v") } }) {
+            let plain = words.flatMap { word in
+                word.isHan ? word.syllables.map { $0.replacingOccurrences(of: "v", with: "u") } : word.syllables
+            }
+            spacedForms.append(plain.joined(separator: " "))
+        }
+        spaced = spacedForms
+        compact = spacedForms.map { $0.replacingOccurrences(of: " ", with: "") }
+        initials =
+            words.contains(where: \.isHan)
+            ? words.map { $0.isHan ? String($0.syllables.compactMap(\.first)) : $0.syllables.joined() }.joined()
+                .replacingOccurrences(of: " ", with: "")
+            : nil
+    }
+
+    /// A name transcribes in about half a millisecond, so a rescan reuses what the last pass already read.
+    struct Cache: Sendable {
+        private var previous: [String: SearchReading?]
+        private var current: [String: SearchReading?] = [:]
+
+        init() { previous = [:] }
+
+        /// Only names the last pass asked about carry forward, so renamed or removed entries fall out.
+        init(reusing cache: Cache) { previous = cache.current }
+
+        mutating func reading(for name: String) -> SearchReading? {
+            if let cached = current[name] { return cached }
+            let reading = previous[name] ?? SearchReading(name)
+            current[name] = .some(reading)
+            return reading
+        }
+    }
+
+    /// Whether a query mixes Latin with a script a reading covers, the one shape worth reading at query time.
+    static func isMixedScript(_ text: String) -> Bool {
+        text.unicodeScalars.contains { $0.isASCII && ($0.properties.isAlphabetic || ("0"..."9").contains($0)) }
+            && script(of: text) != nil
+    }
+
+    private enum Script {
+        case han
+        case japanese
+        case hangul
+    }
+
+    /// Kana wins over Han, so a Japanese title with kanji in it is read as Japanese.
+    private static func script(of name: String) -> Script? {
+        var hasHan = false
+        var hasHangul = false
+        for scalar in name.unicodeScalars where !scalar.isASCII {
+            if contains(kanaRanges, scalar) { return .japanese }
+            if contains(hanRanges, scalar) {
+                hasHan = true
+            } else if contains(hangulRanges, scalar) {
+                hasHangul = true
+            }
+        }
+        if hasHan { return .han }
+        return hasHangul ? .hangul : nil
+    }
+
+    private struct Word {
+        let isHan: Bool
+        /// One per Han character for a Han word; a single entry for anything else.
+        let syllables: [String]
+    }
+
+    /// `CFStringTokenizer` reads by word from a dictionary, which is what gets `音乐` right as `yin yue` where ICU's per-character transform says `yin le`.
+    private static func words(in name: String, locale: String) -> [Word] {
+        let text = name as NSString
+        let tokenizer = CFStringTokenizerCreate(
+            nil, text, CFRange(location: 0, length: text.length), kCFStringTokenizerUnitWord,
+            Locale(identifier: locale) as CFLocale)
+        var words: [Word] = []
+        while CFStringTokenizerAdvanceToNextToken(tokenizer) != [] {
+            let range = CFStringTokenizerGetCurrentTokenRange(tokenizer)
+            let token = text.substring(with: NSRange(location: range.location, length: range.length))
+            let transcription =
+                CFStringTokenizerCopyCurrentTokenAttribute(tokenizer, kCFStringTokenizerAttributeLatinTranscription)
+                as? String
+            let reading = folded(transcription ?? token)
+            guard !reading.isEmpty else { continue }
+            let hanCount = token.unicodeScalars.count { contains(hanRanges, $0) }
+            guard locale.hasPrefix("zh"), hanCount > 0, hanCount == token.unicodeScalars.count else {
+                words.append(Word(isHan: false, syllables: [reading]))
+                continue
+            }
+            let guide = folded(token.applyingTransform(.mandarinToLatin, reverse: false) ?? "")
+                .split(separator: " ").map(String.init)
+            words.append(
+                Word(isHan: true, syllables: syllables(of: reading, count: hanCount, guide: guide) ?? [reading]))
+        }
+        return words
+    }
+
+    /// Lowercase ASCII with ü as `v`; anything that is neither letter nor digit becomes a word break.
+    private static func folded(_ text: String) -> String {
+        let decomposed = text.decomposedStringWithCanonicalMapping
+            .replacingOccurrences(of: "u\u{0308}", with: "v")
+            .replacingOccurrences(of: "U\u{0308}", with: "v")
+            .folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil)
+        let words = decomposed.split { !($0.isLetter || $0.isNumber) }
+        return words.joined(separator: " ")
+    }
+
+    /// The tokenizer runs a word's syllables together (`weixin`); this splits them back into exactly one valid syllable per character, preferring ICU's per-character reading where two splits are possible (`fang an`, not `fan gan`).
+    private static func syllables(of reading: String, count: Int, guide: [String]) -> [String]? {
+        let letters = Array(reading.utf8)
+        let length = letters.count
+        guard count > 0, length >= count, length <= count * 6 else { return nil }
+        let guide = guide.count == count ? guide : []
+        // best[i][p]: the most guide agreements for i syllables covering the first p letters, -1 when unreachable.
+        var best = Array(repeating: Array(repeating: -1, count: length + 1), count: count + 1)
+        var cut = best
+        best[0][0] = 0
+        for index in 0..<count {
+            for start in 0..<length where best[index][start] >= 0 {
+                for end in (start + 1)...min(start + 6, length) {
+                    let piece = String(decoding: letters[start..<end], as: UTF8.self)
+                    guard pinyinSyllables.contains(piece) else { continue }
+                    let agreement = best[index][start] + (guide.isEmpty || guide[index] != piece ? 0 : 1)
+                    if agreement > best[index + 1][end] {
+                        best[index + 1][end] = agreement
+                        cut[index + 1][end] = start
+                    }
+                }
+            }
+        }
+        guard best[count][length] >= 0 else { return nil }
+        var pieces: [String] = []
+        var end = length
+        for index in stride(from: count, to: 0, by: -1) {
+            let start = cut[index][end]
+            pieces.append(String(decoding: letters[start..<end], as: UTF8.self))
+            end = start
+        }
+        return pieces.reversed()
+    }
+
+    private static func contains(_ ranges: [ClosedRange<UInt32>], _ scalar: Unicode.Scalar) -> Bool {
+        ranges.contains { $0.contains(scalar.value) }
+    }
+
+    private static let hanRanges: [ClosedRange<UInt32>] = [
+        0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF,
+    ]
+    private static let kanaRanges: [ClosedRange<UInt32>] = [
+        0x3040...0x309F, 0x30A0...0x30FF, 0x31F0...0x31FF,
+    ]
+    private static let hangulRanges: [ClosedRange<UInt32>] = [
+        0x1100...0x11FF, 0x3130...0x318F, 0xA960...0xA97F, 0xAC00...0xD7AF,
+    ]
+
+    /// Every toneless Mandarin syllable ICU's `Han-Latin` emits for U+4E00–U+9FFF, with ü spelled `v`; a closed inventory, not a word list.
+    private static let pinyinSyllables: Set<String> = Set(
+        """
+        a ai an ang ao ba bai ban bang bao bei ben beng bi bian biao bie bin bing bo bu ca cai can cang cao ce cen \
+        ceng cha chai chan chang chao che chen cheng chi chong chou chu chua chuai chuan chuang chui chun chuo ci \
+        cong cou cu cuan cui cun cuo da dai dan dang dao de den deng di dia dian diao die ding diu dong dou du duan \
+        dui dun duo e ei en eng er fa fan fang fei fen feng fiao fo fou fu ga gai gan gang gao ge gei gen geng gong \
+        gou gu gua guai guan guang gui gun guo ha hai han hang hao he hei hen heng hm hong hou hu hua huai huan \
+        huang hui hun huo ji jia jian jiang jiao jie jin jing jiong jiu ju juan jue jun ka kai kan kang kao ke kei \
+        ken keng kong kou ku kua kuai kuan kuang kui kun kuo la lai lan lang lao le lei leng li lia lian liang liao \
+        lie lin ling liu lo long lou lu luan lun luo lv lve m ma mai man mang mao me mei men meng mi mian miao mie \
+        min ming miu mo mou mu n na nai nan nang nao ne nei nen neng ng ni nian niang niao nie nin ning niu nong \
+        nou nu nuan nun nuo nv nve o ou pa pai pan pang pao pei pen peng pi pian piao pie pin ping po pou pu qi qia \
+        qian qiang qiao qie qin qing qiong qiu qu quan que qun ran rang rao re ren reng ri rong rou ru rua ruan rui \
+        run ruo sa sai san sang sao se sen seng sha shai shan shang shao she shei shen sheng shi shou shu shua \
+        shuai shuan shuang shui shun shuo si song sou su suan sui sun suo ta tai tan tang tao te teng ti tian tiao \
+        tie ting tong tou tu tuan tui tun tuo wa wai wan wang wei wen weng wo wu xi xia xian xiang xiao xie xin \
+        xing xiong xiu xu xuan xue xun ya yan yang yao ye yi yin ying yo yong you yu yuan yue yun za zai zan zang \
+        zao ze zei zen zeng zha zhai zhan zhang zhao zhe zhen zheng zhi zhong zhou zhu zhua zhuai zhuan zhuang \
+        zhui zhun zhuo zi zong zou zu zuan zui zun zuo
+        """.split(separator: " ").map(String.init))
 }

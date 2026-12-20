@@ -61,3 +61,17 @@ Preserved Spotter behavior includes AppCore ownership, consent, native OAuth cal
 bundle-scoped Keychain tokens and expiry timestamps, fragment/implicit token callbacks, palette focus
 and menus, and owned detached keep-awake tasks. Callback fixtures use local synthetic URLs; they do
 not establish successful signed-in operations against a third-party OAuth provider.
+
+## Apple Translation provider
+
+`Spotter/Plugins/Translate/AppleTranslator.swift` and the `AppleTranslationLanguages` matching in
+`Spotter/Plugins/Translate/TranslateTypes.swift` adapt Tinycast's
+`Tinycast/Features/QuickActions/Service/TextTranslator.swift`, last changed upstream at commit
+`b20ff2ff98c18878b71ae79a9fd74c86276fb3b2` (retrieved 2026-12-20), under the same GNU AGPL v3.
+Retained: installed pairs only through `TranslationSession(installedSource:target:)`, the
+`LanguageAvailability` status check, regional-variant matching by language and script, the 20×
+reader-language weighting of detector hypotheses, and the source-versus-target diagnosis of a
+missing download. Spotter changes: Google-style target codes map onto Apple identifiers, the pure
+matching is split out for `Tools/translate-test.swift`, every target is translated independently so
+one failure fails only its row, inconclusive detection falls back to English, and Settings can
+download a target through `prepareTranslation()` instead of only pointing at System Settings.

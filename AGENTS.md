@@ -73,10 +73,11 @@ Full detail: [`docs/architecture.md`](docs/architecture.md).
   every long-lived manager and the window controllers.
   `AppDelegate.applicationDidFinishLaunching` calls `AppCore.shared.start()` and nothing else — that
   is the one wiring point. Palette / paste / launch actions are methods on `AppCore` that views call.
-- **Mostly AppKit windows.** `SpotterApp` (`@main`) declares only a `MenuBarExtra` scene. The command
-  palette is a borderless floating `NSPanel` hosting SwiftUI; Settings/About are plain `NSWindow`s via
-  `AuxWindowController`. SwiftUI `Settings` / `Window` scenes are deliberately avoided (unreliable for
-  accessory apps).
+- **Mostly AppKit windows.** `SpotterApp` (`@main`) declares only an empty `Settings` scene that
+  carries the app menu's commands; Spotter has no menu-bar icon of its own (owner decision, Dec 2026).
+  The command palette is a borderless floating `NSPanel` hosting SwiftUI; Settings/About are plain
+  `NSWindow`s via `AuxWindowController`. SwiftUI `Settings` / `Window` scenes are never used for real
+  content (unreliable for accessory apps).
 - **Subsystems:** [palette](docs/palette.md) · [launcher & fuzzy match](docs/launcher.md) ·
   [calculator](docs/calculator.md) · [clipboard](docs/clipboard.md) · [emoji](docs/emoji.md) ·
   [plugins](docs/plugins.md) · [hotkeys](docs/hotkeys.md) · [UI & design system](docs/ui.md).
@@ -91,8 +92,8 @@ Never break these without an explicit task to do so.
   `NotificationCenter.default`, reachable from any subsystem and isolation; feature errors should
   log through it.
 - **`PaletteWindowController` solely owns the palette frame.** The hosting view sets
-  `sizingOptions = []` so SwiftUI never drives the window size — otherwise the top edge drifts on the
-  compact↔expanded swap.
+  `sizingOptions = []` so SwiftUI never drives the window size — otherwise the hosting view resizes the
+  panel to fit its content and the top edge drifts.
 - **The app follows the system appearance, and appearance lives only in `Core/Theme.swift`.** Every
   color token is built by `Theme.Colors.adaptive(dark:light:)`; views never branch on `colorScheme`
   and never hardcode a literal white/black (use the semantic `NSColor`s in AppKit code). The dark
@@ -140,7 +141,8 @@ Never break these without an explicit task to do so.
   security-scoped bookmark on iOS), `NoteFolderIO`'s `trash`, and the status wording's `device` are
   the three that exist — never as a second code path. The Mac-only
   `Plugins/Note/NoteSwipeNavigation.swift` stays Foundation-only and pure for `Tools/note-test.swift` too, its
-  caller translating the scroll event to plain numbers. `SpotterNotes/NoteInputRules.swift` stays
+  caller translating the scroll event to plain numbers, and `Plugins/Note/NotePaperRules.swift` (Lined Paper rule math)
+  stays Foundation + CoreGraphics and pure for the same harness. `SpotterNotes/NoteInputRules.swift` stays
   Foundation-only and pure for `Tools/note-ios-test.swift`,
   `Plugins/Quicklinks/QuicklinkTypes.swift` stays Foundation-only and pure while
   `Plugins/Quicklinks/QuicklinkStore.swift` stays Foundation + Combine for
@@ -165,9 +167,11 @@ Never break these without an explicit task to do so.
   stay pure CoreGraphics/CoreText/ImageIO pixel code for `Tools/screenshot-test.swift`, the
   `Plugins/WindowManagement/WindowCommand.swift` / `WindowLayout.swift` / `WindowActionMemory.swift`
   trio stays Foundation + CoreGraphics for `Tools/window-command-test.swift`, and
-  `Plugins/FileSearch/FileSearchTypes.swift` (which `Tools/file-search-test.swift` compiles beside
-  the real `Core/SearchRelevance.swift` it ranks with) stay
-  Foundation-only so their standalone harnesses compile without app state.
+  `Plugins/FileSearch/FileSearchTypes.swift`, `FileIndexCrawler.swift`, `FileIndexSnapshot.swift`
+  and `FileIndex.swift` (Foundation, plus Darwin and Synchronization; FSEvents stays in
+  `FileSystemWatcher.swift` and the lifecycle in `FileIndexer.swift`) stay
+  Foundation-only so their standalone harnesses compile without app state —
+  `Tools/file-search-test.swift` crawls, snapshots and live-updates real temporary directories.
   `Plugins/Clipboard/ClipboardStore.swift` must keep to Foundation + SQLite3 with no other app
   source, so their `Tools/` harnesses can compile them standalone. `Core/LauncherRankingStore.swift`
   is the same deal for `Tools/ranking-test.swift` — Foundation only, with the clock injected via
@@ -182,7 +186,9 @@ Never break these without an explicit task to do so.
   `Tools/app-version-test.swift`.
 - **`Core/SearchRelevance.swift` stays Foundation-only and pure** — `Tools/fuzz-test.swift` compiles
   the real scorer, so there is no copy to keep in sync (the old mirrored-`FuzzyMatch` invariant is
-  retired). `Core/PaletteMenuTypeahead.swift` reuses that same scorer for Actions-menu matching and
+  retired). Its `SearchReading` (Han/kana/Hangul → Latin via `CFStringTokenizer` and ICU, both
+  Foundation) is built once per name through `SearchReading.Cache`, never per keystroke per candidate.
+  `Core/PaletteMenuTypeahead.swift` reuses that same scorer for Actions-menu matching and
   stays Foundation-only and pure for `Tools/menu-typeahead-test.swift`.
   `Core/SpotlightNames.swift` owns the only Spotlight read; keep its per-bundle
   modification-date cache, since the scan reruns on every launcher open.
@@ -270,12 +276,17 @@ Never break these without an explicit task to do so.
   only place anything asks the Finder what is selected, keep the read to name/kind/size, and never
   open a selected file's contents or persist anything about the selection. A folder is counted, not
   weighed — do not add a recursive folder crawl to a card that reads on every summon.
-  File Search is deliberately not gated for the same reason: reading the Spotlight index macOS
-  already keeps needs no TCC grant, no entitlement and no monitor, builds and persists no index of
-  its own and sends nothing. Its structural exclusions are what hold that line — hidden paths, the
-  interiors of `.app` bundles and `~/Library` as a general scope stay out of every search, so it
-  never becomes a crawl of everything the user owns. Do not add a consent dialog to it, and do not
-  widen those exclusions without an explicit owner decision.
+  File Search is deliberately not gated either (owner decision, Dec 2026, retiring its Spotlight
+  read): it builds and persists a device-local **filename** index of its fixed scopes (home,
+  `~/Library/CloudStorage`, iCloud Drive) under `Application Support/<bundle id>/FileIndex/`, kept
+  current with FSEvents, never synced, never in a backup and never sent anywhere; it reads directory
+  listings only, never file contents. It requests no TCC grant of its own — macOS's folder-access
+  prompts (Desktop, Documents, Downloads, cloud folders) are the gate, and the first crawl waits for
+  the first search so they follow a user action. Its structural exclusions are what keep it from
+  becoming a crawl of everything the user owns — hidden names, `~/Library` as a general scope,
+  `.app` bundles and their interiors, package interiors and build-output folders stay out of the
+  index, all decided in `FileSearchPolicy.admit`. Do not add a consent dialog to it, and do not
+  widen the scopes or narrow those exclusions without an explicit owner decision.
   **Deliberate exceptions (owner decisions, Aug 2026):**
   `Core/OpenRouterStore.swift` has no separate consent toggle — the API key is the gate. No key
   means no request can be made (AI Chat and every AI command, shipped or user-written, stay
@@ -283,17 +294,24 @@ Never break these without an explicit task to do so.
   a settings file that carries one, is the consent act. A user-authored AI command prompt is content,
   never a second way onto the network: it cannot run without the key either. Do not reintroduce a toggle for it, and do
   not copy this shape for new networked features without an explicit owner decision.
-  `Plugins/Translate/TranslateManager.swift` is on that same shape: it has no Cloud Translation
-  consent toggle and the Google API key is the only gate. No key,
-  no request, and neither Translate Selected Text nor the Translate page can run. The Settings key
-  row still names the provider, what is sent and the per-target billing, and the key and the
-  target-language list ride the trusted v3 snapshot. The source language is detected **on device**
+  `Plugins/Translate/TranslateManager.swift` offers two providers, chosen in Translate settings and
+  owned by the manager (`translate.provider`; owner decision, Dec 2026): **Apple's on-device
+  Translation framework** (`AppleTranslator.swift`, installed language pairs only, no key, no
+  network request of its own, so no consent dialog) and **Google Cloud Translation**, which keeps
+  the OpenRouter shape — no consent toggle, the Google API key is the only gate, and with Google
+  chosen and no key neither Translate Selected Text nor the Translate page can run. An unanswered
+  choice resolves to Google when a key already exists and Apple otherwise, and is then persisted. A
+  missing Apple language is never a silent failure: its row says so, and Settings downloads a target
+  through `prepareTranslation()`. The Settings key
+  row still names the provider, what is sent and the per-target billing, and the key, the
+  target-language list and the provider ride the trusted v3 snapshot. The source language is detected **on device**
   with `NLLanguageRecognizer` before anything is sent, so a target the text is already written in
   costs no request at all — keep that detection local and never add a network round trip to discover
   the language or the language list. **The Translate page translates as you type, so its economy is
   load-bearing:** requests fire only after `TranslateTiming.typingPause` of silence (one constant,
   retune there and nowhere else), `TranslationMemo` refuses to bill the same text into the same
-  targets twice, and a run whose text has been superseded is cancelled. Do not move the trigger to a
+  targets with the same provider twice, and a run whose text has been superseded is cancelled — for
+  both providers. Do not move the trigger to a
   keystroke, remove the memo, or let a second surface call `translate(_:)` without those guards. The
   Settings
   model menu's catalog read (`/models`) stays behind the same gate — no key, no fetch, and clearing
@@ -326,7 +344,7 @@ Never break these without an explicit task to do so.
   runtime-loaded bundles, reflection-based discovery or a second built-in plugin registry.
   **Owner-approved exception (Oct 2026):** `RaycastExtensions` hosts user-installed JavaScript
   extensions through the Tinycast-derived JavaScriptCore runtime. It is a native registered adapter,
-  owned by AppCore, on by default (owner decision, Nov 2026; an explicit switch-off persists and turning it back on asks for third-party-code consent); built-in plugins remain native
+  owned by AppCore, always on with no enable switch (owner decision, Dec 2026); built-in plugins remain native
   and always on. See `docs/raycast-extensions.md`. **A plugin cannot be disabled** (owner decision, Sep 2026): the registry keeps no enable
   state, `PluginRegistration` has no `defaultEnabled` / `canDisable` / `exportsEnabledState` /
   `readEnabled` / `writeEnabled` / `onDisable` (only an idempotent `onStart`), no Settings pane
@@ -470,7 +488,7 @@ Never break these without an explicit task to do so.
   ordinary edit collision would be noise. `NoteFolderReconciler.plan` takes that as an undefaulted
   `NoteFolderPass`; the once-per-Mac flag is `NoteFolderAdoption`, set when a folder is chosen and
   cleared only by a reconcile that finished. Do not unify the two paths.
-  Window Transparency and Auto Window Sizing live only in the Note window's own tint popover; Notes
+  Window Transparency, Background (Plain / Lined Paper) and Auto Window Sizing live only in the Note window's own tint popover; Notes
   Settings carries no Appearance card (owner decision, Sep 2026). See [`docs/notes.md`](docs/notes.md).
 - **Snippets' expansion never records arbitrary typing or uses the clipboard.** The plugin keeps its
   historical `text-replacement` identity (IDs, keys, file names); its matcher retains only a suffix

@@ -1,11 +1,5 @@
 import SwiftUI
 
-/// UserDefaults keys shared between `@AppStorage` call sites so the App and the Settings UI bind to the same key.
-enum SettingsKey {
-    /// Menu-bar icon visibility — read by `MenuBarExtra(isInserted:)` and the Settings toggle.
-    static let showInMenuBar = "showInMenuBar"
-}
-
 /// Delay before a closed palette resets to the root launcher; raw value is seconds in UserDefaults, so an unset key (0) reads as `.immediately`, the default.
 enum PopToRootTimeout: Int, CaseIterable, Identifiable, Sendable {
     case immediately = 0
@@ -38,8 +32,6 @@ final class AppSettings: ObservableObject {
         static let hyperKeyReplacesGlyph = "hyperKeyReplacesGlyph"
         static let emojiSkinTone = "emojiSkinTone"
         static let popToRootTimeout = "popToRootTimeout"
-        static let compactMode = "compactMode"
-        static let showFavoritesInCompactMode = "showFavoritesInCompactMode"
         static let searchScopes = "launcherSearchScopes"
         static let openOnCursorScreen = "openOnCursorScreen"
         static let preferredTerminal = "preferredTerminal"
@@ -111,16 +103,6 @@ final class AppSettings: ObservableObject {
     /// How long a closed palette keeps its state before popping back to the root launcher.
     @Published var popToRootTimeout: PopToRootTimeout {
         didSet { defaults.set(popToRootTimeout.rawValue, forKey: Key.popToRootTimeout) }
-    }
-
-    /// Summon the launcher as a slim search bar that expands into the full list on typing.
-    @Published var compactMode: Bool {
-        didSet { defaults.set(compactMode, forKey: Key.compactMode) }
-    }
-
-    /// Pin favorite app icons to the right of the compact search bar (⌘1–⌘5 to launch).
-    @Published var showFavoritesInCompactMode: Bool {
-        didSet { defaults.set(showFavoritesInCompactMode, forKey: Key.showFavoritesInCompactMode) }
     }
 
     /// Summon the palette on the display under the pointer instead of the one holding the menu bar.
@@ -226,11 +208,6 @@ final class AppSettings: ObservableObject {
         popToRootTimeout =
             PopToRootTimeout(rawValue: defaults.integer(forKey: Key.popToRootTimeout))
             ?? .immediately
-        compactMode = defaults.bool(forKey: Key.compactMode)
-        // Defaults to true, so absence must be distinguished from a stored `false`.
-        showFavoritesInCompactMode =
-            defaults.object(forKey: Key.showFavoritesInCompactMode) == nil
-            || defaults.bool(forKey: Key.showFavoritesInCompactMode)
         // An unset key means "never configured" and seeds the defaults; a stored empty array is a user who deliberately cleared the list.
         searchScopes = defaults.stringArray(forKey: Key.searchScopes) ?? SearchScopes.defaults
         openOnCursorScreen =

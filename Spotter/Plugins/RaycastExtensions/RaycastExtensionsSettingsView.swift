@@ -117,14 +117,9 @@ struct RaycastSupportSettings: View {
 
     var body: some View {
         Section("Raycast Extension") {
-            Toggle("Enable Raycast Extensions", isOn: Binding(get: { coordinator.enabled }, set: { coordinator.setEnabled($0) }))
-            Toggle("Show Commands in Launcher", isOn: Binding(get: { core.extensions.showsInLauncher }, set: {
-                coordinator.setShowsInLauncher($0)
-            }))
             Picker("Package Manager", selection: $coordinator.packageManager) {
                 ForEach(ExtensionPackageManager.allCases) { Text($0.title).tag($0) }
             }
-            TextField("Additional executable search paths (one per line)", text: $coordinator.customSearchPaths, axis: .vertical)
         }
     }
 }

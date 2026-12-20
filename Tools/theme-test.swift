@@ -177,6 +177,39 @@ struct ThemeTests {
                 }
             ).count == NoteTint.allCases.count)
 
+        // Lined Paper's untinted stops are Clackety Clack's asset-catalog values, in sRGB bytes.
+        func sRGBBytes(_ color: Color, _ name: NSAppearance.Name) -> [Int] {
+            var bytes: [Int] = []
+            NSAppearance(named: name)!.performAsCurrentDrawingAppearance {
+                let c = NSColor(color).usingColorSpace(.sRGB)!
+                bytes = [c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent]
+                    .map { Int(($0 * 255).rounded()) }
+            }
+            return bytes
+        }
+        for (label, color, dark, light) in [
+            ("notePaperBackground", Theme.Colors.notePaperBackground, [41, 41, 41, 255], [255, 255, 255, 255]),
+            ("notePaperRule", Theme.Colors.notePaperRule, [67, 67, 67, 255], [187, 221, 248, 255]),
+            ("notePaperMargin", Theme.Colors.notePaperMargin, [92, 69, 76, 255], [239, 165, 171, 255]),
+        ] {
+            check("\(label) dark stop", sRGBBytes(color, .darkAqua) == dark)
+            check("\(label) light stop", sRGBBytes(color, .aqua) == light)
+        }
+        check(
+            "notePaperTintedRule", Theme.Colors.notePaperTintedRule,
+            darkWhite: true, darkAlpha: 0.14, lightWhite: false, lightAlpha: 0.12)
+        for tint in NoteTint.allCases {
+            let marginDark = resolve(Theme.Colors.notePaperTintedMargin(tint), .darkAqua)
+            let marginLight = resolve(Theme.Colors.notePaperTintedMargin(tint), .aqua)
+            let accentDark = resolve(Theme.Colors.noteTintAccent(tint), .darkAqua)
+            let accentLight = resolve(Theme.Colors.noteTintAccent(tint), .aqua)
+            check(
+                "\(tint.rawValue) paper margin is its accent at 0.55",
+                abs(marginDark.a - 0.55) < 0.001 && abs(marginLight.a - 0.55) < 0.001
+                    && abs(marginDark.r - accentDark.r) < 0.001
+                    && abs(marginLight.r - accentLight.r) < 0.001)
+        }
+
         check("dark appearance reports isDark", NSAppearance(named: .darkAqua)!.isDark)
         check("light appearance does not", !NSAppearance(named: .aqua)!.isDark)
         check("a transparent plugin window keeps its 20-point radius", Theme.Radius.window == 20)

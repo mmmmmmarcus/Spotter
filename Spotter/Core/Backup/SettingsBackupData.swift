@@ -33,11 +33,8 @@ struct SettingsBackupData: Codable, Sendable {
     var hyperKeyQuickPress: String?
     var hyperKeyReplacesGlyph: Bool?
     var emojiSkinTone: String?
-    var showInMenuBar: Bool?
     var showInDock: Bool?
     var popToRootSeconds: Int?
-    var compactMode: Bool?
-    var showFavoritesInCompactMode: Bool?
     var searchScopes: [String]?
     var openOnCursorScreen: Bool?
     var launcherSectionOrder: [String]?
@@ -61,6 +58,8 @@ struct SettingsBackupData: Codable, Sendable {
     /// Decode-only: the separate translation consent toggle is gone, the API key is the gate.
     var googleTranslationEnabled: Bool?
     var googleTranslationTargets: [String]?
+    /// `TranslationProvider` raw value; absent leaves the receiving Mac's choice intact.
+    var translationProvider: String?
     var updateAutoCheckEnabled: Bool?
     // Currency-conversion consent, like the update check: restoring a trusted file is the consent act.
     var currencyRatesEnabled: Bool?
@@ -112,6 +111,8 @@ struct SettingsBackupPluginPrefs: Codable, Sendable {
         var windowTransparency: Double?
         // Retained only so older v3 files decode; Note windows are now always user-sized.
         var autoWindowSizing: Bool?
+        // A plain string, so a style from a newer build is dropped on apply rather than failing the decode.
+        var backgroundStyle: String? = nil
     }
     struct RaycastExtensions: Codable, Sendable {
         // Plain strings, so a tint from a newer palette is dropped on apply rather than failing the whole decode.
@@ -119,7 +120,6 @@ struct SettingsBackupPluginPrefs: Codable, Sendable {
             var symbol: String?
             var tint: String?
         }
-        var showInLauncher: Bool?
         var packageManager: String?
         /// Keyed by manifest name, like the store they mirror.
         var appearances: [String: Appearance]?

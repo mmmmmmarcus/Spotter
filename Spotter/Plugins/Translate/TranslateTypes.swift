@@ -109,6 +109,136 @@ enum TranslationLanguages {
     }
 }
 
+/// Apple's on-device translator needs no key and sends nothing; Google's key is its whole gate.
+enum TranslationProvider: String, CaseIterable, Identifiable, Sendable {
+    case apple
+    case google
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .apple: "Apple (On This Mac)"
+        case .google: "Google Cloud Translation"
+        }
+    }
+
+    var loadingMessage: String {
+        switch self {
+        case .apple: "Translating on this Mac…"
+        case .google: "Translating with Google Cloud…"
+        }
+    }
+
+    /// An unanswered choice follows the key: whoever already set one up keeps Google.
+    static func resolved(stored: String?, hasGoogleKey: Bool) -> TranslationProvider {
+        stored.flatMap(TranslationProvider.init(rawValue:)) ?? (hasGoogleKey ? .google : .apple)
+    }
+
+    /// The one readiness rule both surfaces and the page share.
+    func isReady(hasGoogleKey: Bool) -> Bool {
+        self == .apple || hasGoogleKey
+    }
+}
+
+/// Apple's translator speaks `Locale.Language`; adapted from Tinycast's `TextTranslator` (AGPL-3.0).
+enum AppleTranslationLanguages {
+    /// Reader languages are much likelier in short, ambiguous text than the detector's raw odds say.
+    static let readerLanguageOdds = 20.0
+
+    /// Google spells four languages differently from the identifiers Apple's translator expects.
+    static func identifier(for code: String) -> String {
+        switch code.lowercased().replacingOccurrences(of: "_", with: "-") {
+        case "zh-cn": "zh-Hans"
+        case "zh-tw": "zh-Hant"
+        case "iw": "he"
+        case "no": "nb"
+        default: code
+        }
+    }
+
+    static func language(for code: String) -> Locale.Language {
+        Locale.Language(identifier: identifier(for: code))
+    }
+
+    /// A region is not a language, but a script is: Egyptian into Saudi Arabic is no translation.
+    static func isSameLanguage(_ lhs: Locale.Language, _ rhs: Locale.Language) -> Bool {
+        let lhs = Locale.Language(identifier: lhs.maximalIdentifier)
+        let rhs = Locale.Language(identifier: rhs.maximalIdentifier)
+        return lhs.languageCode == rhs.languageCode && lhs.script == rhs.script
+    }
+
+    /// Whether Apple's supported list carries the language at all, in any region.
+    static func supports(_ code: String, among supported: [Locale.Language]) -> Bool {
+        let wanted = language(for: code)
+        return supported.contains { isSameLanguage($0, wanted) }
+    }
+
+    /// A download is a locale, so the region a bare code resolves to can miss the one installed.
+    static func variants(of language: Locale.Language, among supported: [Locale.Language])
+        -> [Locale.Language]
+    {
+        let wanted = Locale.Language(identifier: language.maximalIdentifier)
+        return [language]
+            + supported.filter {
+                let candidate = Locale.Language(identifier: $0.maximalIdentifier)
+                return candidate.languageCode == wanted.languageCode
+                    && candidate.script == wanted.script && !$0.isEquivalent(to: language)
+            }
+    }
+
+    /// The detector's hypotheses weighted toward the reader's own languages; nil when it has none.
+    static func weightedSource(hypotheses: [String: Double], readerLanguages: [String]) -> String? {
+        let readers = readerLanguages.map(Locale.Language.init(identifier:))
+        return hypotheses
+            .filter { $0.key != "und" }
+            .map { code, probability in
+                let language = Locale.Language(identifier: code)
+                let isReaders = readers.contains { isSameLanguage($0, language) }
+                return (code: code, weight: probability * (isReaders ? readerLanguageOdds : 1))
+            }
+            .max { ($0.weight, $1.code) < ($1.weight, $0.code) }?.code
+    }
+
+    /// A download is a pair: the reader's language first, then another target, then a last resort.
+    static func downloadPartner(
+        for target: String, readerLanguages: [String], otherTargets: [String]
+    ) -> String {
+        let wanted = language(for: target)
+        let candidates = readerLanguages + otherTargets + ["en", "zh-CN"]
+        return candidates.first { !isSameLanguage(language(for: $0), wanted) } ?? "en"
+    }
+}
+
+/// Why Apple's translator could not produce one target's row.
+enum AppleTranslationFailure: LocalizedError, Equatable, Sendable {
+    case unsupported(source: String, target: String)
+    /// A missing target is downloadable from Translate settings; a missing source only from macOS.
+    case notInstalled(language: String, isTarget: Bool)
+    case failed
+
+    var errorDescription: String? {
+        switch self {
+        case .unsupported(let source, let target):
+            "Apple Translation can't translate \(source) into \(target)."
+        case .notInstalled(let language, true):
+            "\(language) isn't downloaded for Apple Translation. Download it in Translate settings."
+        case .notInstalled(let language, false):
+            "\(language) isn't downloaded for Apple Translation. Add it in System Settings ▸ "
+                + "General ▸ Language & Region ▸ Translation Languages."
+        case .failed:
+            "Apple Translation couldn't translate this text."
+        }
+    }
+}
+
+/// What Settings shows beside a target while Apple is the provider.
+enum AppleTargetStatus: Equatable, Sendable {
+    case installed
+    case downloadable
+    case unsupported
+}
+
 /// The one knob that decides what typing costs. Google bills per request per target language, so the
 /// Translate page waits out this much silence before it spends anything. Retune here and nowhere
 /// else: a shorter pause bills a fast typist mid-word, a longer one reads as a page that is broken.
@@ -144,8 +274,14 @@ struct TranslationRow: Identifiable, Equatable, Sendable {
     let code: String
     let name: String
     let text: String
+    /// One target's failure stays on its own row so the other targets still arrive.
+    var failure: String? = nil
 
     var id: String { code }
+
+    static func failed(_ target: TranslationLanguage, _ message: String) -> TranslationRow {
+        TranslationRow(code: target.code, name: target.name, text: "", failure: message)
+    }
 }
 
 struct TranslationResult: Equatable, Sendable {
@@ -153,6 +289,28 @@ struct TranslationResult: Equatable, Sendable {
     /// Detected on this Mac before anything leaves it; English when detection is inconclusive.
     let sourceLanguage: String
     let rows: [TranslationRow]
+
+    /// Only a result with no failed row is memoized: a later download or retry must still run.
+    var isComplete: Bool { rows.allSatisfy { $0.failure == nil } }
+
+    /// What Copy and Replace write: the translations alone, never a failure message.
+    var translatedText: String {
+        rows.filter { $0.failure == nil }.map(\.text).joined(separator: "\n\n")
+    }
+}
+
+extension TranslateState {
+    /// A run whose every target failed for one reason is a failure, not a list of identical rows.
+    static func settled(original: String, sourceLanguage: String, rows: [TranslationRow])
+        -> TranslateState
+    {
+        let failures = Set(rows.compactMap(\.failure))
+        if !rows.isEmpty, failures.count == 1, rows.allSatisfy({ $0.failure != nil }) {
+            return .failed(failures.first!)
+        }
+        return .translated(
+            TranslationResult(original: original, sourceLanguage: sourceLanguage, rows: rows))
+    }
 }
 
 enum TranslateRowID {
@@ -169,6 +327,8 @@ struct TranslationMemo: Equatable, Sendable {
     struct Key: Hashable, Sendable {
         let text: String
         let targets: [String]
+        /// Switching provider re-translates rather than answering with the other provider's text.
+        let provider: TranslationProvider
     }
 
     static let capacity = 24
@@ -176,8 +336,8 @@ struct TranslationMemo: Equatable, Sendable {
     private var order: [Key] = []
     private var entries: [Key: TranslationResult] = [:]
 
-    static func key(text: String, targets: [String]) -> Key {
-        Key(text: text, targets: targets)
+    static func key(text: String, targets: [String], provider: TranslationProvider) -> Key {
+        Key(text: text, targets: targets, provider: provider)
     }
 
     var count: Int { entries.count }
@@ -185,6 +345,7 @@ struct TranslationMemo: Equatable, Sendable {
     func value(for key: Key) -> TranslationResult? { entries[key] }
 
     mutating func insert(_ result: TranslationResult, for key: Key) {
+        guard result.isComplete else { return }
         if entries[key] == nil { order.append(key) }
         entries[key] = result
         while order.count > Self.capacity {
@@ -299,7 +460,8 @@ extension TranslateState {
         case .idle: nil
         case .loading(let original, _): original
         case .failed(let message): message
-        case .translated(let result): result.rows.map(\.text).joined(separator: "\n\n")
+        case .translated(let result):
+            result.rows.map { $0.failure ?? $0.text }.joined(separator: "\n\n")
         }
     }
 }

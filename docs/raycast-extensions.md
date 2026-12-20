@@ -14,8 +14,8 @@ extension bundles, separate from the existing Raycast Snippets/Quicklinks import
    the owning extension. Commands with arguments prompt before execution.
 
 Store and built-folder installs need no Node runtime. GitHub source installs require a local Node.js
-and supported package manager, and execute third-party build scripts. The package manager and extra
-executable search paths are configurable. Updates are checked and installed on request. An update is
+and supported package manager, and execute third-party build scripts. The package manager is
+configurable; Node and the package manager are found in the standard install locations. Updates are checked and installed on request. An update is
 staged before replacing the existing extension. Uninstall removes its local data; cleanup only removes
 orphaned extension data and installation workspaces.
 
@@ -40,11 +40,10 @@ change the system's default URL handler.
 
 ## Ownership and persistence
 
-AppCore solely owns ExtensionManager/ExtensionCoordinator. Enablement defaults on (owner decision,
-Nov 2026): a Mac that never touched the switch runs installed extensions, and only an explicit
-switch-off is persisted. Nothing third-party runs until the user installs an extension, and Store
-searches and source installs still happen only when the user asks. Enablement is not part of
-backup/sync. Preferences, installs and data use the app bundle's Application Support directory;
+AppCore solely owns ExtensionManager/ExtensionCoordinator. The runtime is always on (owner decision,
+Dec 2026): there is no enable switch and installed commands always reach the launcher. Nothing
+third-party runs until the user installs an extension, and Store searches and source installs still
+happen only when the user asks. Preferences, installs and data use the app bundle's Application Support directory;
 OAuth secrets use the bundle-scoped keychain service. Dev and stable share Spotter's bundle identity.
 The native built-in registry remains compile-time; the Raycast adapter supplies dynamic commands
 and shortcuts. Closing a view releases its runtime unless a host-requested hide or OAuth flow is in

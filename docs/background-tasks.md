@@ -55,8 +55,7 @@ finishes. A live row with a registered cancellation gets an Actions menu (⌘K) 
 *Cancel*, and no ↵ pill at all, so a reflexive Return can never halt something midway. A feature
 retires that call-off with `dropCancellation` once its work passes the point where stopping would
 leave a mess; the row keeps running and simply shows no menu, rather than one that opens onto
-nothing. Any task keeps compact mode expanded so
-progress cannot be hidden in the slim search bar.
+nothing.
 
 ## Integrated work
 

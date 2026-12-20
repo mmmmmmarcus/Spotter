@@ -24,16 +24,13 @@ struct ExtensionInstaller: Sendable {
 
     let client: ExtensionStoreClient
     let packageManager: ExtensionPackageManager
-    /// From `extensionCustomSearchPaths`, checked before the built-in list.
-    let additionalSearchPaths: [String]
 
     init(
         client: ExtensionStoreClient = ExtensionStoreClient(),
-        packageManager: ExtensionPackageManager = .automatic, additionalSearchPaths: [String] = []
+        packageManager: ExtensionPackageManager = .automatic
     ) {
         self.client = client
         self.packageManager = packageManager
-        self.additionalSearchPaths = additionalSearchPaths
     }
 
     @discardableResult
@@ -118,10 +115,10 @@ struct ExtensionInstaller: Sendable {
     private func build(
         at source: URL, into output: URL, onProgress: @Sendable @escaping (Progress) -> Void
     ) async throws -> URL {
-        guard let resolved = packageManager.resolve(additionalSearchPaths: additionalSearchPaths) else {
+        guard let resolved = packageManager.resolve() else {
             throw ExtensionStoreError.noPackageManager
         }
-        guard let node = ExtensionPackageManager.nodeURL(additionalSearchPaths: additionalSearchPaths)
+        guard let node = ExtensionPackageManager.nodeURL()
         else {
             throw ExtensionStoreError.noNode
         }
@@ -203,7 +200,7 @@ struct ExtensionInstaller: Sendable {
         process.currentDirectoryURL = directory
 
         var environment = ProcessInfo.processInfo.environment
-        var searchPath = additionalSearchPaths + ExtensionPackageManager.searchPaths
+        var searchPath = ExtensionPackageManager.searchPaths
         // Node first: the package manager spawns `ray` off PATH, and a version manager hides Node.
         if let node { searchPath.insert(node.deletingLastPathComponent().path, at: 0) }
         environment["PATH"] = searchPath.joined(separator: ":")

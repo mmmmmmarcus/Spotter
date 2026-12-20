@@ -348,8 +348,9 @@ shell-command feature; do not use shell commands as an internal plugin API.
   `selection-tools` so persisted state survives) — captures selected text and
   opens a Google Search in the default browser. Its former AI actions belong to AI Chat and its
   translation belongs to Translate.
-- **Translate** (`Spotter/Plugins/Translate/`) — inert without a Google Cloud
-  Translation API key, which is its only gate. A palette page translates what you type once typing
+- **Translate** (`Spotter/Plugins/Translate/`) — translates with Apple's on-device Translation
+  framework (no key, nothing sent) or Google Cloud Translation, whose API key is that provider's only
+  gate; the user picks one in Translate settings. A palette page translates what you type once typing
   pauses, and Translate Selected Text translates the frontmost app's selection; both list one row per
   configured target language.
 

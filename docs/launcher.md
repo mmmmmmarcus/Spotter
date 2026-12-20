@@ -103,6 +103,47 @@ when the bundle's modification date moves, taking later passes to ~0.2 ms. Each 
 the last and keeps only what it looked at, so uninstalled apps fall out instead of accumulating.
 `.appex` Settings panes carry no alternate names, so `SettingsPaneScanner` doesn't ask.
 
+### Han, kana and Hangul names (pinyin)
+
+A display name or user alias written in Han, kana or Hangul is also matched through how it is typed
+in Latin, so `weixin`, `wei xin`, `wx` and `wei信` all find `微信`. `SearchReading` (in
+`SearchRelevance.swift`, adapted from Tinycast's `ScriptRomanization`, see
+[`vendor/tinycast-launcher.md`](vendor/tinycast-launcher.md)) holds three forms of each reading:
+
+| Form | `微信` | `QQ音乐` | Matches |
+| --- | --- | --- | --- |
+| spaced | `wei xin` | `qq yin yue` | literal tiers (`xin` is a word start) |
+| compact | `weixin` | `qqyinyue` | literal tiers, against the query with its spaces removed |
+| initials | `wx` | `qqyy` | exact or prefix only — one letter per Han syllable, Latin words whole |
+
+- **Transcription is by word, not character.** `CFStringTokenizer`'s Latin transcription reads from a
+  dictionary, which is what gets polyphones right (`音乐` → `yin yue`, `长城` → `chang cheng`); ICU's
+  `.mandarinToLatin` alone says `yin le` and `zhang cheng`. The tokenizer runs a word's syllables
+  together, so they are split back into exactly one valid pinyin syllable per character, with ICU's
+  per-character reading breaking ties (`fang an`, not `fan gan`). A name containing a lone-character
+  Han word is retried with the Traditional dictionary, which is how `音樂` reads `yin yue` too.
+- **ü** is spelled `v`, as pinyin keyboards type it, with a second `u` spelling: `绿色` matches both
+  `lvse` and `luse`. Tones are dropped.
+- **Scope follows Tinycast:** a name with any kana is read as Japanese (the `ja` dictionary also
+  reads its kanji: `メモ帳` → `memo chou`), Han as Mandarin, Hangul as Korean (`카카오톡` → `kakaotog`).
+  Kana and Hangul mint no initials. Every other script is unchanged; a Latin name has no reading at
+  all and costs one scan of its scalars.
+- **A direct hit outranks a reading hit of the same tier.** Readings only ever hit literally and score
+  in the literal band of the field they read, less `FuzzyMatch.readingPenalty` (1,000) — more than
+  any name-length difference, far less than a tier gap even with the learned boost. So `wei` ranks
+  `Weibo` above `微信`, while an exact `weixin` still beats a Latin `Weixin Helper` prefix.
+- **A pure Han/kana/Hangul query is matched as typed,** never read, so `威信` does not find its
+  homophone `微信`. Only a query mixing Latin with one of those scripts is read, once per keystroke,
+  through `FuzzyMatch.Query(_:romanized: true)`; the per-candidate string conveniences never read.
+- **Readings are built once per name, never per keystroke.** A name transcribes in roughly half a
+  millisecond, so `AppEntry.nameReading` is filled by `AppIndex` from a `SearchReading.Cache`: the
+  scan's cache rides across rescans like `SpotlightNames.Cache`, and a second, main-actor cache serves
+  commands and user aliases. Settings ▸ Shortcuts ranks through `AppIndex.matches`, so it gets the same
+  readings.
+- **Not read:** Spotlight alternate names (they merge every language a bundle ships — Safari's
+  `浏览器` would let `llq` find Safari on an English Mac), menu-bar items, File Search, emoji and the
+  other `FuzzyMatch` callers.
+
 > **Invariant:** `Tools/fuzz-test.swift` compiles the real `Spotter/Core/SearchRelevance.swift`, so
 > that file must stay Foundation-only and pure. There is no copy of the scorer to keep in sync.
 
@@ -254,7 +295,7 @@ running dot and the availability of the quit actions:
 - **Quit Application** — the last row of an app's ⌘K Actions menu, shown only while that app is
   running, also bound to **⌃⇧Q** on the selected row. The chord guard mirrors the menu row's
   condition (an `.application` entry that `RunningAppsMonitor` reports running) so the key never
-  swallows a press it won't act on, and it's skipped in the compact bar, which shows no selection.
+  swallows a press it won't act on.
   `AppLauncher.quit(bundleID:)` terminates every instance of the bundle and reports whether
   anything was running; the palette only dismisses when something was, and it restores focus unless
   the app it just quit *was* `previousApp`.

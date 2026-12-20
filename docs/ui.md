@@ -150,6 +150,9 @@ and list dot) and `noteTintWash(_:)` (the same hue at 0.24 dark / 0.16 light, la
 window). It is not a single color at two alphas: each of the nine tints keeps its own pair of stops,
 because a hue bright enough over the dark window material goes muddy over the light one, so the light
 stop is the deeper, less luminous version of the same color. `Tools/theme-test.swift` pins both.
+Notes' Lined Paper adds `notePaperBackground`, `notePaperRule` and `notePaperMargin` (Clackety Clack's
+opaque page, blue rule and red margin stops) plus `notePaperTintedRule` and
+`notePaperTintedMargin(_:)` for a tinted page; `Tools/theme-test.swift` pins their stops too.
 
 Beyond these, `.primary`/`.secondary`/`.tertiary` foreground styles are fine for SF Symbols — they
 resolve against the environment. **Selection always beats hover** when a row is both, in both
@@ -160,9 +163,8 @@ appearances.
 ## Panel structure — `Core/PalettePanel.swift`, `Features/RootPaletteView.swift`
 
 - **`PalettePanel`** is a borderless `NSPanel`: `isOpaque = false`, `backgroundColor = .clear`, `.floating` level, `hasShadow`, `animationBehavior = .none`, `.fullSizeContentView`, drag-movable by its background. It hosts SwiftUI via `NSHostingView`. `PaletteWindowController` anchors its **top edge** at `paletteTopMarginFraction` (0.18) of the visible height, resolved once per summon so the window grows downward, and dismisses it on `windowDidResignKey`.
-- **The results layer fills the whole panel.** The header and bottom bar attach via `.safeAreaInset(edge: .top/.bottom)` as transparent overlays that float _over_ the list. The top inset carries `headerContentGap 10` of spacing so the results clear the search row; the gap is the inset's spacing rather than part of `headerHeight`, which would grow the compact bar and move the window anchor. The list underlaps them and dissolves at the edges.
+- **The results layer fills the whole panel.** The header and bottom bar attach via `.safeAreaInset(edge: .top/.bottom)` as transparent overlays that float _over_ the list. The top inset carries `headerContentGap 10` of spacing so the results clear the search row; the gap is the inset's spacing rather than part of `headerHeight`, which also sizes the search row itself. The list underlaps them and dissolves at the edges.
 - **Header** (`headerHeight 44`): a **mode glyph** _or_ a back chevron, then the plain `TextField` (no border/background). A Tab-cycle stop (Apps, Clipboard, Emoji — see [palette.md](palette.md)) shows its own mode glyph, so the header names the surface you are on rather than offering a way back out of it; clicking it cycles forward, exactly as Tab does. Every mode outside the cycle (Calculator History, Software Update, plugin screens) shows the back chevron instead. Both are bare `headerIcon` glyphs in the fixed `headerIconSlot 22` — no container, no fill — so the search icon keeps aligning horizontally with row content and the field's x never moves between modes. The glyph swap is **instant**: it fires on every Tab, and a transition there reads as lag rather than polish.
-- **Compact keyboard entry:** pressing `↓` in the collapsed launcher expands the results and selects the first row without replacing or defocusing the shared search field.
 - **Bottom bar** (`bottomBarHeight 52`): the action group on the right — floating glass, no bar background. The action group is one glass `Capsule` holding the primary-action pill (label + `↵`) and the Actions toggle (`⌘K`).
 
 ---
@@ -594,7 +596,7 @@ The Note window keeps the frame the user dragged and never changes size for typi
 Note menus. The native overlay scroller appears only when content exceeds that user-sized
 viewport. Switching Notes fades in the heading and body together over 160 ms while translating eight
 points from the navigation side to rest, with no overshoot or return trip. The transform is confined
-to the native editor's presentation layer. The toolbar stays fixed and Reduce Motion switches immediately. The toolbar options menu owns tint and three transparency presets. Notes Settings owns the chosen
+to the native editor's presentation layer. The toolbar stays fixed and Reduce Motion switches immediately. The toolbar options menu owns tint, three transparency presets and the Plain / Lined Paper background (see `docs/notes.md`). Notes Settings owns the chosen
 Markdown sync folder, status and manual sync action; Note content stays out of automatic Settings
 Sync but remains included in manual backups.
 The heading stays in TextKit throughout the switch; there is no separate morph overlay or delayed
@@ -617,7 +619,7 @@ The calculator's inline `CalculatorCard` reuses this card language (`cardFill` +
 The sidebar search filters registered pages by their name, summary and shipped option keywords;
 it never indexes credentials or user content. Selecting a result clears the filter. General opens
 with everyday preferences instead of search paths and ranking reset. The application menu exposes
-Settings… with Command-comma even when the status item is hidden.
+Settings… with Command-comma; Spotter has no status item of its own.
 
 Rows with multiple controls opt into `SettingsRow.containsMultipleControls`, which preserves each
 control as an accessible child instead of combining them into a `LabeledContent` value. These
@@ -667,7 +669,7 @@ on the card opens Apple Music and dismisses the Palette.
 
 Notes use directly clickable title-Emoji markers (14.4-point glyphs, 32-point hit targets, 8-point
 spacing) in a horizontally scrollable toolbar. There is no Notes list overlay. New Note sits left
-of the native ellipsis menu, which contains color, three transparency presets and Delete Note.
+of the native ellipsis menu, which contains color, three transparency presets, Background and Delete Note.
 New Note and the menu share plain button styling and a fixed 24-point circular glass frame.
 
 Settings list creation actions live in trailing-aligned section footers below their list cards,

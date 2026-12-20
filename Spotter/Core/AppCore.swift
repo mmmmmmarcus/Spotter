@@ -117,8 +117,6 @@ final class PaletteViewModel: ObservableObject {
     @Published var backTabToken = UUID()
     /// The clipboard list's type filter. Reset to `.all` on every `prepare` and on any mode change: a filter left on from last time would silently hide history the user came back for.
     @Published var clipboardFilter: ClipboardFilter = .all
-    /// Set by the compact bar's "…" overflow to expand into the full launcher without a query; cleared on every `prepare`.
-    @Published var forceExpanded = false
     /// The app a paste would land in, mirrored from `PaletteWindowController.previousApp` on every show. Deliberately *not* cleared by `prepare` — pop-to-root resets the screen, not the paste target.
     @Published var pasteTarget: PasteTarget?
     /// A pending in-palette yes/no. While set, the overlay owns ↵ / Esc / ←→ and typing is frozen through the same mechanism as an open footer menu.
@@ -166,7 +164,6 @@ final class PaletteViewModel: ObservableObject {
         query = ""
         selection = 0
         clipboardFilter = .all
-        forceExpanded = false
         hoverHighlightArmed = false
         menuOpen = false
         menuTypeaheadEnabled = false
@@ -221,7 +218,8 @@ final class AppCore: ObservableObject {
     let dashboardDeviceBattery = DashboardDeviceBatteryStore()
     let dashboardFileInfo = DashboardFileInfoStore()
     let killProcess = KillProcessManager()
-    let fileSearch = FileSearchSession()
+    let fileIndexer = FileIndexer()
+    lazy var fileSearch = FileSearchSession(index: fileIndexer.index)
     let openRouter = OpenRouterStore()
     let localAI = LocalAIStore()
     let selectedTextCapture = SelectedTextCapture()
@@ -321,7 +319,7 @@ final class AppCore: ObservableObject {
 
     func start() {
         resourceMonitor.start()
-        // AppKit's default tooltip delay is ~2–3s; shorten it (in ms) so the compact-bar favorite tooltips appear promptly. Registration domain — never overrides a user default.
+        // AppKit's default tooltip delay is ~2–3s; shorten it (in ms) so palette tooltips appear promptly. Registration domain — never overrides a user default.
         UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 250])
         syncActivationPolicy()
 
@@ -514,8 +512,6 @@ final class AppCore: ObservableObject {
         if !windowController.isVisible {
             showPalette(mode: palette.mode, restoreAnyMode: true)
         }
-        // The compact bar has no room for the card; expand without disturbing the query.
-        palette.forceExpanded = true
         palette.confirmation = confirmation
     }
 
@@ -642,25 +638,6 @@ final class AppCore: ObservableObject {
     func hidePalette(restoreFocus: Bool = true) {
         if let id = palette.mode.pluginID { plugins.deactivatePaletteScreen(id) }
         windowController.hide(restoreFocus: restoreFocus)
-    }
-
-    /// True when the palette should render as the slim compact bar: compact mode on, no background task to show, launcher root, empty query, and not force-expanded via the "…" overflow.
-    var paletteIsCollapsed: Bool {
-        settings.compactMode
-            && backgroundTasks.tasks.isEmpty
-            && !palette.forceExpanded
-            && palette.mode == .launcher
-            && palette.query.trimmingCharacters(in: .whitespaces).isEmpty
-    }
-
-    /// The compact bar's "…" overflow: expand into the full favorites-pinned launcher without typing.
-    func expandFromCompact() {
-        palette.forceExpanded = true
-    }
-
-    /// Resize the panel to match the current collapsed state; called by the view when `paletteIsCollapsed` flips while open.
-    func syncPaletteSize() {
-        windowController.applyCollapsed(paletteIsCollapsed)
     }
 
     /// Dock-icon / reopen always summons the launcher, even when Settings or another auxiliary window is already open.

@@ -30,10 +30,8 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
     /// Each search-bar dropdown's choice, keyed by node so a pushed screen keeps its own.
     private(set) var accessoryValues: [Int: String] = [:]
 
-    /// Off means nothing scanned, published or held: the feature costs an unused stored property.
+    /// False until launch enables the runtime; nothing is scanned or published before then.
     private(set) var isEnabled = false
-    /// Whether the commands reach the launcher at all; independent of `isEnabled`.
-    private(set) var showsInLauncher = true
 
     var isAuthorizing: Bool { oauthSession.isAuthorizing }
 
@@ -83,23 +81,13 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
         Task.detached(priority: .utility) { ExtensionCleanup.sweepWorkspaces(in: temp) }
     }
 
-    // MARK: - The switches
+    // MARK: - Startup
 
-    /// Idempotent both ways, so launch and the switch are the same call.
-    func setEnabled(_ enabled: Bool) async {
-        keepAwake.setEnabled(enabled)
-        guard enabled != isEnabled else { return }
-        isEnabled = enabled
-        guard enabled else {
-            menuBars?.stop()
-            menuBars = nil
-            await stop()
-            backgroundTask?.cancel()
-            backgroundTask = nil
-            installed = []
-            onCommandsChanged?()
-            return
-        }
+    /// Always on (owner decision, Dec 2026); idempotent, so a second call is harmless.
+    func enable() async {
+        keepAwake.setEnabled(true)
+        guard !isEnabled else { return }
+        isEnabled = true
         if let coordinator {
             menuBars = ExtensionMenuBarManager(
                 storage: storage,
@@ -132,12 +120,6 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
         ensureBackgroundLoop()
     }
 
-    func setShowsInLauncher(_ shows: Bool) {
-        guard shows != showsInLauncher else { return }
-        showsInLauncher = shows
-        publishLauncherEntries()
-    }
-
     // MARK: - Installed set
 
     func refresh() async {
@@ -167,7 +149,7 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
     }
 
     private func publishLauncherEntries() {
-        guard isEnabled, showsInLauncher else {
+        guard isEnabled else {
             onCommandsChanged?()
             return
         }
@@ -243,12 +225,10 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
     @discardableResult
     func install(
         _ source: ExtensionGitHubSource, packageManager: ExtensionPackageManager,
-        additionalSearchPaths: [String],
         onProgress: @Sendable @escaping (ExtensionInstaller.Progress) -> Void
     ) async throws -> InstalledExtension {
         guard isEnabled else { throw CancellationError() }
-        let installer = ExtensionInstaller(
-            packageManager: packageManager, additionalSearchPaths: additionalSearchPaths)
+        let installer = ExtensionInstaller(packageManager: packageManager)
         let installed = try await installer.install(source, onProgress: onProgress)
         try Task.checkCancellation()
         guard isEnabled else { throw CancellationError() }

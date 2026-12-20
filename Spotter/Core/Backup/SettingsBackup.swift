@@ -123,12 +123,8 @@ extension SettingsBackup {
             hyperKeyQuickPress: s.hyperKeyQuickPress.rawValue,
             hyperKeyReplacesGlyph: s.hyperKeyReplacesGlyph,
             emojiSkinTone: s.emojiSkinTone.rawValue,
-            showInMenuBar: UserDefaults.standard.object(forKey: SettingsKey.showInMenuBar) as? Bool
-                ?? true,
             showInDock: s.showInDock,
             popToRootSeconds: s.popToRootTimeout.rawValue,
-            compactMode: s.compactMode,
-            showFavoritesInCompactMode: s.showFavoritesInCompactMode,
             searchScopes: s.searchScopes,
             openOnCursorScreen: s.openOnCursorScreen,
             launcherSectionOrder: s.launcherSectionOrder.map(\.rawValue),
@@ -144,6 +140,7 @@ extension SettingsBackup {
             openRouterWebSearch: core.openRouter.webSearch,
             googleTranslationAPIKey: core.translate.apiKey,
             googleTranslationTargets: core.translate.targetCodes,
+            translationProvider: core.translate.provider.rawValue,
             updateAutoCheckEnabled: core.updates.autoCheckEnabled,
             currencyRatesEnabled: core.currencyRates.isEnabled,
             dashboardWidgets: SettingsBackupData.DashboardWidgets(
@@ -258,9 +255,9 @@ extension SettingsBackup {
             cycleOnRepeat: d.bool(forKey: WindowManagementDefaults.cycleKey))
         prefs.note = SettingsBackupPluginPrefs.Note(
             windowTransparency: core.notes.windowTransparency,
-            autoWindowSizing: nil)
+            autoWindowSizing: nil,
+            backgroundStyle: core.notes.backgroundStyle.rawValue)
         prefs.raycastExtensions = SettingsBackupPluginPrefs.RaycastExtensions(
-            showInLauncher: core.extensions.showsInLauncher,
             packageManager: core.extensionCoordinator.packageManager.rawValue,
             appearances: core.extensions.appearances.overrides.mapValues {
                 SettingsBackupPluginPrefs.RaycastExtensions.Appearance(
@@ -415,11 +412,11 @@ extension SettingsBackup {
             core.notes.setWindowTransparency(transparency)
             count += 1
         }
+        if let style = prefs.note?.backgroundStyle.flatMap(NoteBackgroundStyle.init(rawValue:)) {
+            core.notes.setBackgroundStyle(style)
+            count += 1
+        }
         if let raycast = prefs.raycastExtensions {
-            if let shows = raycast.showInLauncher {
-                core.extensionCoordinator.setShowsInLauncher(shows)
-                count += 1
-            }
             if let manager = raycast.packageManager.flatMap(ExtensionPackageManager.init(rawValue:)) {
                 core.extensionCoordinator.packageManager = manager
                 count += 1
@@ -496,24 +493,12 @@ extension SettingsBackup {
             settings.emojiSkinTone = tone
             count += 1
         }
-        if let show = s.showInMenuBar {
-            UserDefaults.standard.set(show, forKey: SettingsKey.showInMenuBar)
-            count += 1
-        }
         if let show = s.showInDock {
             settings.showInDock = show
             count += 1
         }
         if let secs = s.popToRootSeconds, let timeout = PopToRootTimeout(rawValue: secs) {
             settings.popToRootTimeout = timeout
-            count += 1
-        }
-        if let flag = s.compactMode {
-            settings.compactMode = flag
-            count += 1
-        }
-        if let flag = s.showFavoritesInCompactMode {
-            settings.showFavoritesInCompactMode = flag
             count += 1
         }
         if let scopes = s.searchScopes {
@@ -581,6 +566,10 @@ extension SettingsBackup {
         }
         if let targets = s.googleTranslationTargets {
             core.translate.setTargets(targets)
+            count += 1
+        }
+        if let provider = s.translationProvider.flatMap(TranslationProvider.init(rawValue:)) {
+            core.translate.setProvider(provider)
             count += 1
         }
         if let enabled = s.updateAutoCheckEnabled {

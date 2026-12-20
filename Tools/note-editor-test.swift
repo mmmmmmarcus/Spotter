@@ -42,8 +42,77 @@ struct NoteEditorTests {
         listGeometry()
         localEmojiPaste()
         listCopyPaste()
+        linedPaper()
         print("\(checks - failures)/\(checks) passed")
         if failures > 0 { exit(1) }
+    }
+
+    static func linedPaper() {
+        let document = Document("# Paper\nline one\nline two\nline three")
+        func editor(_ background: NoteBackgroundStyle) -> NoteMarkdownEditor {
+            NoteMarkdownEditor(
+                text: Binding(get: { document.text }, set: { document.text = $0 }),
+                noteID: document.id, tint: nil, background: background, onNavigate: { _ in })
+        }
+        let coordinator = editor(.plain).makeCoordinator()
+        let scroll = editor(.plain).makeScrollView(coordinator: coordinator)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 360),
+                              styleMask: [.titled], backing: .buffered, defer: true)
+        window.contentView = scroll
+        defer { withExtendedLifetime(window) {} }
+        let view = scroll.documentView as! NSTextView
+        let layout = view.layoutManager!
+        let source = view.string as NSString
+        func line(_ text: String) -> (x: CGFloat, top: CGFloat, baseline: CGFloat, bottom: CGFloat) {
+            layout.ensureLayout(for: view.textContainer!)
+            let glyph = layout.glyphIndexForCharacter(at: source.range(of: text).location)
+            let fragment = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            let location = layout.location(forGlyphAt: glyph)
+            let origin = view.textContainerOrigin
+            return (origin.x + fragment.minX + location.x, origin.y + fragment.minY,
+                    origin.y + fragment.minY + location.y, origin.y + fragment.maxY)
+        }
+        let plainX = line("line one").x
+        let plainWidth = view.textContainer!.size.width
+        let plainInset = view.textContainerInset
+        let plainLineHeight = line("line two").top - line("line one").top
+
+        coordinator.update(from: editor(.linedPaper))
+        let shift = NotePaperRules.leadingInset(textInset: plainInset.width)
+        expect(abs(line("line one").x - plainX - shift) < 0.01, "lined paper starts text right of the margin line")
+        expect(line("line one").x > NotePaperRules.marginOffset, "text clears the margin")
+        expect(abs(view.textContainer!.size.width - (plainWidth - shift)) < 0.01, "the right inset is unchanged")
+        let row = line("line two").top - line("line one").top
+        expect(abs(row - plainLineHeight - NotePaperRules.extraLineSpacing) < 0.01, "ruled rows add the paper spacing")
+        let rules = NotePaperLayout.ruleOffsets(in: view.bounds, of: view).sorted()
+        for text in ["line one", "line two", "line three"] {
+            let metrics = line(text)
+            expect(rules.contains { $0 > metrics.baseline && $0 <= metrics.bottom + 0.01 },
+                   "\(text) has a rule below its baseline inside its row")
+        }
+        let below = rules.filter { $0 > line("line three").bottom }
+        let last = rules.last { $0 <= line("line three").bottom }!
+        expect(!below.isEmpty, "rules continue below the last line")
+        expect(below.first.map { abs($0 - last - row) < 0.01 } == true, "the first continuation keeps the body pitch")
+        expect(zip(below, below.dropFirst()).allSatisfy { abs($1 - $0 - row) < 0.01 }, "continuation rows are uniform")
+        expect((rules.max() ?? 0) >= view.bounds.maxY - row, "the page is ruled to the bottom of the viewport")
+        let dirty = NSRect(x: 0, y: 200, width: 440, height: 30)
+        expect(NotePaperLayout.ruleOffsets(in: dirty, of: view).count < rules.count, "a dirty rect computes only its own rows")
+        let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+        func alpha(_ x: CGFloat, _ y: CGFloat) -> CGFloat {
+            bitmap.colorAt(x: Int(x * scale), y: Int(y * scale))?.alphaComponent ?? 0
+        }
+        let rule = NotePaperRules.snapped(below[0], scale: scale)
+        expect(alpha(NotePaperRules.marginOffset, 300) > 0.9, "the margin line is painted")
+        expect(alpha(200, rule) > 0.9, "a continuation rule is painted")
+        expect(alpha(200, rule + row / 2) < 0.01, "the page between rules stays clear for the window surface")
+
+        coordinator.update(from: editor(.plain))
+        expect(abs(line("line one").x - plainX) < 0.01, "plain restores the original text edge")
+        expect(view.textContainerInset == plainInset, "plain restores the original inset")
+        expect(abs(line("line two").top - line("line one").top - plainLineHeight) < 0.01, "plain restores line spacing")
     }
 
     static func listCopyPaste() {

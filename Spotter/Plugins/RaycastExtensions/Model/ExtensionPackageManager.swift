@@ -71,21 +71,14 @@ enum ExtensionPackageManager: String, CaseIterable, Identifiable, Sendable {
         NSHomeDirectory() + "/.npm-global/bin"
     ]
 
-    /// `additionalSearchPaths` is checked first, so a user folder can win over a built-in.
-    func resolve(
-        in fileManager: FileManager = .default, additionalSearchPaths: [String] = []
-    ) -> (manager: ExtensionPackageManager, url: URL)? {
+    func resolve(in fileManager: FileManager = .default) -> (manager: ExtensionPackageManager, url: URL)? {
         guard self != .automatic else {
             for candidate in Self.preferenceOrder {
-                if let found = candidate.resolve(
-                    in: fileManager, additionalSearchPaths: additionalSearchPaths)
-                {
-                    return found
-                }
+                if let found = candidate.resolve(in: fileManager) { return found }
             }
             return nil
         }
-        for directory in additionalSearchPaths + Self.searchPaths {
+        for directory in Self.searchPaths {
             let candidate = URL(fileURLWithPath: directory).appendingPathComponent(executableName)
             if fileManager.isExecutableFile(atPath: candidate.path) { return (self, candidate) }
         }
@@ -93,10 +86,8 @@ enum ExtensionPackageManager: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// `ray build` runs on Node, and bun is the one manager that doesn't imply it.
-    static func nodeURL(
-        in fileManager: FileManager = .default, additionalSearchPaths: [String] = []
-    ) -> URL? {
-        for directory in additionalSearchPaths + searchPaths {
+    static func nodeURL(in fileManager: FileManager = .default) -> URL? {
+        for directory in searchPaths {
             let candidate = URL(fileURLWithPath: directory).appendingPathComponent("node")
             if fileManager.isExecutableFile(atPath: candidate.path) { return candidate }
         }

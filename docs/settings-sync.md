@@ -68,9 +68,8 @@ Format v3 carries everything below. "Field" is the path inside the JSON.
 | Launch at login | `settings.launchAtLogin` |
 | Hyper Key: physical key, ⇧ inclusion, quick press, glyph collapse | `settings.hyperKey`, `.hyperKeyIncludesShift`, `.hyperKeyQuickPress`, `.hyperKeyReplacesGlyph` |
 | Emoji skin tone | `settings.emojiSkinTone` |
-| Menu-bar icon / Dock icon | `settings.showInMenuBar`, `.showInDock` |
+| Dock icon | `settings.showInDock` |
 | Pop to root delay | `settings.popToRootSeconds` |
-| Compact mode, favorites in compact mode | `settings.compactMode`, `.showFavoritesInCompactMode` |
 | Open on the cursor's screen | `settings.openOnCursorScreen` |
 | Remember palette position (the preference, not the point) | `settings.remembersPalettePosition` |
 | Lock input to English | `settings.lockInputToEnglish` |
@@ -122,8 +121,9 @@ Restoring one of these *is* the consent act — the file is trusted explicitly b
 | OpenRouter API key (the gate for AI Chat and every AI command) | `settings.openRouterAPIKey` |
 | Chat model, thinking effort, web search | `settings.openRouterChatModel`, `.openRouterChatEffort`, `.openRouterWebSearch` (absent fields leave local choices intact) |
 | Jev-era Everyday / Professional / Deep Reasoning mappings (decode-only) | `settings.aiRouting` — its Everyday pair is applied as the chat model, and category-pinned commands in the same file resolve against it; never written |
-| Google Cloud Translation API key (the gate for Translate) | `settings.googleTranslationAPIKey` |
+| Google Cloud Translation API key (the gate for Translate's Google provider) | `settings.googleTranslationAPIKey` |
 | Translate target languages | `settings.googleTranslationTargets` |
+| Translate provider (Apple or Google; absent leaves the local choice) | `settings.translationProvider` |
 | Daily update check consent | `settings.updateAutoCheckEnabled` |
 | Currency-conversion consent | `settings.currencyRatesEnabled` |
 | Weather consent and unit | `settings.dashboardWidgets.weatherEnabled`, `.weatherUnit` |
@@ -148,7 +148,7 @@ derive "answered" from the restored grant.
 | Snippets prefix and rules | `textReplacement.prefix`, `.rules` |
 | Custom commands | `customCommands` |
 | AI commands (names, prompts, per-command models) | `aiCommands` |
-| Raycast Extensions: commands in launcher, package manager | `pluginPrefs.raycastExtensions.showInLauncher`, `.packageManager` |
+| Raycast Extensions: package manager | `pluginPrefs.raycastExtensions.packageManager` |
 | Raycast Extensions: per-extension icon overrides (keyed by manifest name) | `pluginPrefs.raycastExtensions.appearances` |
 
 Command message metadata stores the original selection separately from the rendered model prompt
@@ -200,8 +200,6 @@ None of this travels, and each has its own reason.
 | `shortcuts.collapsedGroups` | which groups are folded in the Shortcuts pane. Window state, not a setting. |
 | Caches: `currency-rates.json`, `weather.json`, app-icon and thumbnail caches, `Spotter.log` | provider responses and derived data, refetched or rebuilt locally. |
 | `NSInitialToolTipDelay` | registration-domain default, never a user value. |
-| `raycast-extensions.enabled` | whether this Mac runs third-party JavaScript; on by default, and a file must never change it. |
-| `raycast-extensions.search-paths` | executable search paths describe this Mac's filesystem. |
 | Raycast installed extensions and their stored data (preferences, LocalStorage, caches), and OAuth Keychain tokens | installing runs third-party code, which needs this Mac's own consent; their data and secrets belong to that install. |
 | Semantic clipboard search consent, models and vectors | a large model download is consented per Mac; vectors are derived and rebuilt. |
 | `local-ai.executable-paths` | paths to local CLI executables differ per Mac. |

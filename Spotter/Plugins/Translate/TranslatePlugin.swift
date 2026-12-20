@@ -39,13 +39,18 @@ enum TranslatePlugin {
                 }
                 return TranslateResults.snapshot(
                     screen: manager.screen, state: manager.state, query: query,
-                    targets: manager.targets, hasAPIKey: manager.isTranslationReady)
+                    targets: manager.targets, provider: manager.provider,
+                    hasAPIKey: !manager.apiKey.isEmpty)
             },
             performPrimaryAction: { [weak core] itemID in
+                guard let core else { return }
                 if itemID == TranslateRowID.retry {
-                    core?.retryTypedTranslation()
+                    core.retryTypedTranslation()
+                } else if TranslateResults.isFailedRow(itemID, in: core.translate.state) {
+                    core.hidePalette(restoreFocus: false)
+                    core.showSettings(plugin: .translate)
                 } else {
-                    core?.copyTranslationResult(itemID: itemID)
+                    core.copyTranslationResult(itemID: itemID)
                 }
             },
             actions: { _ in nil },
@@ -94,8 +99,8 @@ enum TranslatePlugin {
 
 extension AppCore {
     func translateSelectedText() {
-        guard translate.isTranslationReady else {
-            showTranslationFailure(GoogleTranslationError.missingAPIKey.localizedDescription)
+        if let reason = translate.unavailableReason {
+            showTranslationFailure(reason)
             return
         }
         Task { @MainActor [weak self] in
@@ -105,8 +110,8 @@ extension AppCore {
     }
 
     func translateSelectedTextFromLauncher() {
-        guard translate.isTranslationReady else {
-            showTranslationFailure(GoogleTranslationError.missingAPIKey.localizedDescription)
+        if let reason = translate.unavailableReason {
+            showTranslationFailure(reason)
             return
         }
         guard palette.mode == .launcher else {
@@ -146,8 +151,7 @@ extension AppCore {
         quickTranslate.show(at: NSEvent.mouseLocation)
     }
 
-    /// Opens the Translate page. It is enterable with no key and no text: the page says what is
-    /// missing rather than refusing to open, exactly as the selection screen does.
+    /// Enterable even when Google lacks its key: the page says what is missing rather than refusing to open.
     func openTranslate() {
         quickTranslate.dismiss(cancelWork: true)
         translate.prepare(screen: .compose)

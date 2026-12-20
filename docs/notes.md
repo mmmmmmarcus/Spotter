@@ -34,7 +34,7 @@ toolbar control like the rest. Close, New Note and the options menu use interact
 circles. Close sits on the left with ⌘W; New Note sits immediately left of the options menu with ⌘N.
 All three use plain button chrome and a fixed 24 × 24-point outer frame before the glass effect;
 the options menu suppresses its native indicator and extra menu-button sizing.
-The options button opens a native menu with Note Color, Window Transparency and Delete Note.
+The options button opens a native menu with Note Color, Window Transparency, Background and Delete Note.
 Minimize and zoom controls are hidden. The toolbar has no separator from the editor, and an empty
 heading shows a large `Title` placeholder.
 
@@ -156,6 +156,46 @@ migration clears it. Going further than the material would mean either snapping 
 `NSVisualEffectView.Material` values, which changes the window's tint as well as its weight, or the
 private `CGSSetWindowBackgroundBlurRadius` route to a true radius; neither is in the build, and both
 are owner decisions.
+
+### Lined Paper
+
+Background is a global choice in the same options menu — Plain (today's glass, the default) or Lined
+Paper, a notebook page modelled on Clackety Clack's. `NoteStore.backgroundStyle` owns it next to
+`windowTransparency`, persists it as `note.background-style` (an unknown value reads as Plain), applies
+it live to the open window and carries it in the trusted v3 snapshot as
+`SettingsBackupPluginPrefs.Note.backgroundStyle`, a plain string, so a style from a newer build is
+dropped on apply and a file without the field leaves the local choice alone. Like transparency it
+lives only in the options menu; Notes Settings has no Appearance card.
+
+The page is drawn in the text view's own flipped coordinates (`NoteTextView.drawBackground(in:)`), so
+the rules scroll with the text for free and only the dirty rect's rows are computed. Every laid-out
+line fragment gets one rule `ruleDepth` (the body font's descent plus half the paper spacing) below its
+own baseline; below the last line the page continues at the body row height to the bottom of the
+viewport, and the text view is held at least as tall as the viewport while ruled so short notes are
+ruled to the bottom. Rules are pixel-snapped (`floor(y × scale) / scale`) and two device pixels wide;
+one full-height margin line sits 28 points in. The pure arithmetic — dirty-rect row range, snapping,
+stroke width, continuation, insets — lives in `NotePaperRules.swift` and is pinned by
+`Tools/note-test.swift`; `Tools/note-editor-test.swift` checks the rules against the real TextKit
+layout and that the margin and rules are actually painted.
+
+While ruled, the layout manager's delegate grows every line fragment (never its used rect, so the caret
+and selection keep the text's height) by `NotePaperRules.extraLineSpacing` so descenders clear their
+rule, and the text's left edge moves to 10 points right of the margin by shifting
+`textContainerOrigin` half the extra inset and widening `textContainerInset` by the other half — the
+right inset, `widthTracksTextView`, list hang and every decoration drawn from the container origin
+stay put. Nothing is written into the text storage; switching back to Plain restores the exact
+insets and line spacing. Uniform rows are the body-text look. A heading's larger line simply widens
+its row and keeps its rule under its own baseline rather than snapping to a grid; list discs, todo
+boxes and arithmetic answers are ordinary line content and ride their line's rule; code panels and
+the quote bar are drawn after the page, so the translucent panel lets its rules show through. The
+editor has no inline images.
+
+Untinted Lined Paper replaces `panelScrim` with the opaque `notePaperBackground` page (#FFFFFF /
+#292929), still faded by Window Transparency, with `notePaperRule` (#BBDDF8 / #434343) rules and a
+`notePaperMargin` (#EFA5AB / #5C454C) margin. A tinted Note keeps its tint surface — scrim plus wash —
+and draws neutral `notePaperTintedRule` rules and a `notePaperTintedMargin(_:)` margin in the tint's
+own accent at 55%, so both read over any wash. Rules and margin stay at full strength at every
+transparency, like the text. All five tokens are pinned in `Tools/theme-test.swift`.
 
 The retired `note.auto-window-sizing` preference and corresponding v3 backup field are ignored. They
 remain readable only so older backups decode; new backups omit the field. The Note window is always
@@ -557,8 +597,8 @@ titles/list excerpts and handles selections as UTF-16 `NSRange`s so AppKit and t
 identical behavior. There is no separate title field, preview surface, formatting palette,
 word/character counter or save-status footer; persistence remains automatic in the background.
 
-The three Window Transparency presets live only in the toolbar's options menu; Notes Settings
-carries no Appearance card.
+The three Window Transparency presets and the Plain / Lined Paper background live only in the
+toolbar's options menu; Notes Settings carries no Appearance card.
 Transparency fades the adaptive `panelScrim` and nothing else: the `.hudWindow` material and the tint
 film hold their strength, and editor content and controls remain fully opaque throughout. The value
 is bundle-scoped and rides in trusted Settings backup/sync state, while the concrete window frame
@@ -572,7 +612,7 @@ Run the pure harness independently:
 swiftc -swift-version 6 Spotter/Plugins/Note/NoteEngine.swift Spotter/Plugins/Note/NoteStore.swift \
     Spotter/Plugins/Note/NoteSyncDocument.swift Spotter/Plugins/Note/NoteFolderDocument.swift \
     Spotter/Plugins/Note/NoteFolderIO.swift Spotter/Plugins/Note/NoteSwipeNavigation.swift \
-    Tools/note-test.swift -o /tmp/note-test && /tmp/note-test
+    Spotter/Plugins/Note/NotePaperRules.swift Tools/note-test.swift -o /tmp/note-test && /tmp/note-test
 ```
 
 The harness uses an injected temporary archive and defaults suite, checks archive-v2 tombstones,

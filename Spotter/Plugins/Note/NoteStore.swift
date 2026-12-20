@@ -40,6 +40,7 @@ final class NoteStore: ObservableObject {
     @Published private(set) var editorFocusRequest = 0
     @Published private(set) var saveState: NoteSaveState = .saved
     @Published private(set) var windowTransparency: Double
+    @Published private(set) var backgroundStyle: NoteBackgroundStyle
     @Published var selectedID: UUID? {
         didSet {
             if let selectedID {
@@ -53,6 +54,7 @@ final class NoteStore: ObservableObject {
     private let defaults: UserDefaults
     private let selectedKey = "note.selected-id"
     private static let windowTransparencyKey = "note.window-transparency"
+    private static let backgroundStyleKey = "note.background-style"
     private let writer: NoteWriter
     private let now: () -> Date
     private var saveTask: Task<Void, Never>?
@@ -73,6 +75,9 @@ final class NoteStore: ObservableObject {
         windowTransparency = defaults.object(forKey: Self.windowTransparencyKey) == nil
             ? 0
             : NoteTransparency.nearest(to: defaults.double(forKey: Self.windowTransparencyKey)).rawValue
+        // An unknown style written by a newer build reads as Plain rather than failing.
+        backgroundStyle = defaults.string(forKey: Self.backgroundStyleKey)
+            .flatMap(NoteBackgroundStyle.init(rawValue:)) ?? .plain
         let archive = Self.load(from: resolvedURL)
         let loaded = Self.enforcingTitles(in: archive.notes)
             .sorted { $0.contentUpdatedAt > $1.contentUpdatedAt }
@@ -130,6 +135,12 @@ final class NoteStore: ObservableObject {
         guard windowTransparency != clamped else { return }
         windowTransparency = clamped
         defaults.set(clamped, forKey: Self.windowTransparencyKey)
+    }
+
+    func setBackgroundStyle(_ style: NoteBackgroundStyle) {
+        guard backgroundStyle != style else { return }
+        backgroundStyle = style
+        defaults.set(style.rawValue, forKey: Self.backgroundStyleKey)
     }
 
     @discardableResult

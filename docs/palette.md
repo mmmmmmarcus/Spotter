@@ -57,7 +57,7 @@ which renders `ConfirmationCard` as a centered glass overlay: ←/→/Tab move t
 activates it, Esc cancels, and the highlight always starts on Cancel so a reflexive second ↵ is
 never the confirmation. While the card is up, typing is frozen through the same channel as an open
 footer menu. A confirmation requested with the palette hidden (a global hotkey) shows the palette
-first and forces the compact bar to expand. There are no system confirmation dialogs in palette
+first. There are no system confirmation dialogs in palette
 flows.
 
 Plugin palette screens reuse the same header search field, flat selection, keyboard navigation,
@@ -109,7 +109,7 @@ must still match on activation; otherwise the base Kill Process list opens for a
 ## Window placement
 
 `PaletteWindowController` resolves an anchor (left edge + top edge) **once per summon** and reuses it
-for every compact↔expanded resize, so only the height changes and the top edge never drifts. The
+for the whole session, so the top edge never drifts. The panel always opens at its one full size. The
 anchor is dropped on hide, so the next summon re-resolves for wherever the user is then.
 
 Which display it anchors to depends on the **Follow the cursor across displays** setting

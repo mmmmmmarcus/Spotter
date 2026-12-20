@@ -49,6 +49,19 @@ enum NoteTransparency: Double, CaseIterable, Sendable {
     }
 }
 
+/// What the Note window draws behind the text: today's plain glass, or a ruled notebook page.
+enum NoteBackgroundStyle: String, CaseIterable, Sendable {
+    case plain
+    case linedPaper
+
+    var title: String {
+        switch self {
+        case .plain: "Plain"
+        case .linedPaper: "Lined Paper"
+        }
+    }
+}
+
 struct SpotterNote: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
     var content: String

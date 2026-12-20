@@ -27,9 +27,22 @@ struct NoteView: View {
     private var noteSurface: some View {
         ZStack {
             VisualEffectView(material: .hudWindow, blending: .behindWindow)
-            Theme.Colors.panelScrim.opacity(1 - store.windowTransparency)
+            surfaceFill.opacity(1 - store.windowTransparency)
             tintWash
         }
+    }
+
+    /// Untinted Lined Paper replaces the scrim with the page itself; a tinted Note keeps its tint surface.
+    private var surfaceFill: Color {
+        store.backgroundStyle == .linedPaper && store.selectedNote?.tint == nil
+            ? Theme.Colors.notePaperBackground : Theme.Colors.panelScrim
+    }
+
+    /// The placeholder follows the text past the margin line on a ruled page.
+    private var titleLeadingInset: CGFloat {
+        store.backgroundStyle == .linedPaper
+            ? Theme.Spacing.xxl + NotePaperRules.leadingInset(textInset: Theme.Spacing.xxl)
+            : Theme.Spacing.xxl
     }
 
     @ViewBuilder private var tintWash: some View {
@@ -45,6 +58,7 @@ struct NoteView: View {
                     text: selectedContent,
                     noteID: note.id,
                     tint: note.tint,
+                    background: store.backgroundStyle,
                     focusRequest: store.editorFocusRequest,
                     reduceMotion: reduceMotion,
                     navigationDirection: navigationDirection,
@@ -55,7 +69,8 @@ struct NoteView: View {
                         Text("Title")
                             .font(.largeTitle)
                             .foregroundStyle(.tertiary)
-                            .padding(Theme.Spacing.xxl)
+                            .padding([.top, .bottom, .trailing], Theme.Spacing.xxl)
+                            .padding(.leading, titleLeadingInset)
                             .allowsHitTesting(false)
                     }
                 }
@@ -91,8 +106,9 @@ struct NoteView: View {
 
                 NoteOptionsMenu(
                     tint: store.selectedNote?.tint, transparency: store.windowTransparency,
-                    hasNote: store.selectedNote != nil, select: setTint,
-                    setTransparency: store.setWindowTransparency, delete: deleteNote)
+                    background: store.backgroundStyle, hasNote: store.selectedNote != nil,
+                    select: setTint, setTransparency: store.setWindowTransparency,
+                    setBackground: store.setBackgroundStyle, delete: deleteNote)
             }
             .padding(.horizontal, Theme.Spacing.xl)
         }

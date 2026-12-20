@@ -185,7 +185,7 @@ final class QuickTranslateController: NSObject {
     /// invalidated itself on this very ⌘↵.
     @objc private func replaceOriginalSelection() {
         guard let result, let source = replacementSource else { return }
-        let translation = result.rows.map(\.text).joined(separator: "\n\n")
+        let translation = result.translatedText
         dismiss(cancelWork: true)
         replaceSelection(source.text, source.pid, translation)
     }
@@ -214,13 +214,13 @@ final class QuickTranslateController: NSObject {
 
     @objc private func copyResult() {
         guard let result else { return }
-        Paster.copyPlainText(result.rows.map(\.text).joined(separator: "\n\n"))
+        Paster.copyPlainText(result.translatedText)
     }
 
     @objc private func toggleOriginal() {
         guard let result else { return }
         showsOriginal.toggle()
-        renderText(result.rows.map(\.text).joined(separator: "\n\n"), loading: false)
+        renderText(result.translatedText, loading: false)
         if showsOriginal { startAlignment() }
         syncKeys()
     }

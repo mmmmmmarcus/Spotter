@@ -158,7 +158,7 @@ final class PalettePanel: NSPanel {
 
         let hosting = NSHostingView(rootView: rootView)
         hosting.wantsLayer = true
-        // The controller owns the frame: without this the hosting view resizes the panel to fit the SwiftUI content, dropping the top edge on the first compact→expanded mount.
+        // The controller owns the frame: without this the hosting view resizes the panel to fit the SwiftUI content, dropping the top edge on first mount.
         hosting.sizingOptions = []
         // The glass fills the frame minus the drag strip's lane at the top; both track the frame by autoresizing since the width is fixed and only the height ever changes.
         let strip = PaletteDragHandleView.stripHeight

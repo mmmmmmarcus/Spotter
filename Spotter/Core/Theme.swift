@@ -153,16 +153,14 @@ enum Theme {
         static let headerHeight: CGFloat = 44
         /// Fixed slot for the header leading glyph (mode icon on a Tab-cycle mode, back chevron on a sub-screen) so the search field starts at the same x in every mode — glyphs have different intrinsic widths (chevron 14, magnifyingglass 22). Sized to the magnifyingglass so the launcher spacing is unchanged.
         static let headerIconSlot: CGFloat = 22
-        /// Vertical breathing room above the search row — constant across compact/expanded so the bar never shifts when typing flips the state; also the compact bar's symmetric top/bottom slack.
+        /// Vertical breathing room above the search row.
         static let headerPadding: CGFloat = 10
-        /// Gap between the floating header and the top of the results below it, applied as the top `safeAreaInset` spacing. Deliberately not folded into `headerHeight`: that would grow the compact bar and move the window anchor, and the search row must sit at the same y in both states.
+        /// Gap between the floating header and the top of the results below it, applied as the top `safeAreaInset` spacing. Deliberately not folded into `headerHeight`, which also sizes the header's own row.
         static let headerContentGap: CGFloat = 10
-        /// Collapsed compact bar: the search row centered in symmetric `headerPadding` slack.
-        static let compactHeight: CGFloat = headerHeight + headerPadding * 2
         static let quickAIWidth: CGFloat = (panelWidth / 3).rounded()
         /// The compact composer, before the first send; the expanded chat keeps `quickAIWidth * 2`.
         static let quickAICompactWidth: CGFloat = (quickAIWidth * 1.5).rounded()
-        static let quickAIComposerHeight: CGFloat = compactHeight / 2
+        static let quickAIComposerHeight: CGFloat = 32
         static let quickAIHeaderHeight: CGFloat = noteGlassButton + Theme.Spacing.xl + Theme.Spacing.md
         static let quickAIInitialTranscriptHeight: CGFloat = 120
         static let bottomBarHeight: CGFloat = 52
@@ -325,6 +323,23 @@ enum Theme {
         /// dissolved with it would leave the most see-through windows the least identifiable.
         static func noteTintWash(_ tint: NoteTint) -> Color {
             adaptive(dark: darkNoteTint(tint).opacity(0.24), light: lightNoteTint(tint).opacity(0.16))
+        }
+
+        // Lined Paper's untinted page, rules and margin: Clackety Clack's paper stops, opaque in both appearances.
+        static let notePaperBackground = adaptive(
+            dark: Color(.sRGB, red: 41 / 255, green: 41 / 255, blue: 41 / 255),
+            light: Color(.sRGB, red: 1, green: 1, blue: 1))
+        static let notePaperRule = adaptive(
+            dark: Color(.sRGB, red: 67 / 255, green: 67 / 255, blue: 67 / 255),
+            light: Color(.sRGB, red: 187 / 255, green: 221 / 255, blue: 248 / 255))
+        static let notePaperMargin = adaptive(
+            dark: Color(.sRGB, red: 92 / 255, green: 69 / 255, blue: 76 / 255),
+            light: Color(.sRGB, red: 239 / 255, green: 165 / 255, blue: 171 / 255))
+        /// A tinted Note keeps its tint surface, so its rules are a neutral hairline that reads over any wash.
+        static let notePaperTintedRule = adaptive(dark: .white.opacity(0.14), light: .black.opacity(0.12))
+        /// A tinted Note's margin wears its own tint, as paper's red margin wears red.
+        static func notePaperTintedMargin(_ tint: NoteTint) -> Color {
+            adaptive(dark: darkNoteTint(tint).opacity(0.55), light: lightNoteTint(tint).opacity(0.55))
         }
 
         private static func darkNoteTint(_ tint: NoteTint) -> Color {

@@ -46,6 +46,7 @@ struct NoteMarkdownEditor: NSViewRepresentable {
     @Binding var text: String
     let noteID: UUID
     let tint: NoteTint?
+    var background: NoteBackgroundStyle = .plain
     var focusRequest = 0
     var reduceMotion = false
     var navigationDirection: CGFloat = 1
@@ -132,6 +133,7 @@ struct NoteMarkdownEditor: NSViewRepresentable {
             coordinator?.navigate(direction)
         }
         coordinator.applyTint()
+        coordinator.applyBackground()
         coordinator.highlight()
 
         DispatchQueue.main.async {
@@ -178,9 +180,11 @@ struct NoteMarkdownEditor: NSViewRepresentable {
             let focusRequested = parent.focusRequest != incoming.focusRequest
             let noteChanged = parent.noteID != incoming.noteID
             let tintChanged = parent.tint != incoming.tint
+            let backgroundChanged = parent.background != incoming.background
             parent = incoming
             guard let textView else { return }
             if tintChanged { applyTint() }
+            if tintChanged || backgroundChanged { applyBackground() }
             if focusRequested {
                 DispatchQueue.main.async { [weak textView] in
                     guard let textView else { return }
@@ -248,6 +252,27 @@ struct NoteMarkdownEditor: NSViewRepresentable {
             textView.selectedTextAttributes = [
                 .backgroundColor: accent?.withAlphaComponent(0.35) ?? .selectedTextBackgroundColor
             ]
+        }
+
+        /// Untinted paper takes its own blue rules and red margin; a tinted Note gets neutral rules and a tinted margin.
+        func applyBackground() {
+            guard let textView = textView as? NoteTextView else { return }
+            let ink: NotePaperInk? =
+                switch parent.background {
+                case .plain: nil
+                case .linedPaper:
+                    if let tint = parent.tint {
+                        NotePaperInk(
+                            rule: NSColor(Theme.Colors.notePaperTintedRule),
+                            margin: NSColor(Theme.Colors.notePaperTintedMargin(tint)))
+                    } else {
+                        NotePaperInk(
+                            rule: NSColor(Theme.Colors.notePaperRule),
+                            margin: NSColor(Theme.Colors.notePaperMargin))
+                    }
+                }
+            textView.setPaperInk(ink)
+            refreshScroller()
         }
 
         func textDidChange(_ notification: Notification) {
@@ -859,6 +884,13 @@ struct NoteMarkdownEditor: NSViewRepresentable {
             let contentHeight = layout.usedRect(for: container).height
                 + textView.textContainerInset.height * 2
             let needsScroller = contentHeight > scrollView.contentView.bounds.height + 0.5
+            // A ruled page must cover the whole viewport even when the text is shorter than it.
+            let minimumHeight = (textView as? NoteTextView)?.isRuled == true
+                ? scrollView.contentView.bounds.height : 0
+            if textView.minSize.height != minimumHeight {
+                textView.minSize = NSSize(width: 0, height: minimumHeight)
+                textView.sizeToFit()
+            }
             if scrollView.hasVerticalScroller != needsScroller {
                 scrollView.hasVerticalScroller = needsScroller
             }
@@ -946,7 +978,7 @@ struct NoteMarkdownEditor: NSViewRepresentable {
 /// Draws the block fills a note's Markdown implies — the fenced-code panel, the blockquote bar and
 /// the horizontal rule. They are painted behind the text instead of inserted into it, so the note's
 /// source stays exactly the Markdown the user typed.
-private final class NoteLayoutManager: NSLayoutManager {
+private final class NoteLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     enum Decoration {
         case codeBlock(NSRange)
         case quoteBar(NSRange)
@@ -975,6 +1007,31 @@ private final class NoteLayoutManager: NSLayoutManager {
 
     var decorations: [Decoration] = []
     var checkboxes: [Checkbox] = []
+    /// Space after every line fragment; nonzero only on a ruled page, and never an attribute in the storage.
+    var paperLineSpacing: CGFloat = 0
+
+    override init() {
+        super.init()
+        delegate = self
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        delegate = self
+    }
+
+    // Grows only the fragment, not its used rect, so the caret and selection keep the text's own height.
+    func layoutManager(
+        _ layoutManager: NSLayoutManager,
+        shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
+        lineFragmentUsedRect: UnsafeMutablePointer<NSRect>,
+        baselineOffset: UnsafeMutablePointer<CGFloat>, in textContainer: NSTextContainer,
+        forGlyphRange glyphRange: NSRange
+    ) -> Bool {
+        guard paperLineSpacing > 0 else { return false }
+        lineFragmentRect.pointee.size.height += paperLineSpacing
+        return true
+    }
     /// Cleared list dashes, each drawn as a filled disc in the slot the dash left behind.
     var bullets: [NSRange] = []
     /// Breathing room between the todo box and the character slot kerned out for it.
@@ -1181,9 +1238,102 @@ private final class NoteScrollView: NSScrollView {
     }
 }
 
+/// The two inks a ruled page is drawn in; its fill belongs to the window surface behind the text.
+struct NotePaperInk: Equatable {
+    let rule: NSColor
+    let margin: NSColor
+}
+
+/// Where a ruled page's rules fall, measured from the editor's real line fragments.
+@MainActor
+enum NotePaperLayout {
+    static var bodyFont: NSFont { .preferredFont(forTextStyle: .body) }
+
+    /// One rule `ruleDepth` below each line's own baseline (a heading widens its row), then body-height rows below the text.
+    static func ruleOffsets(in rect: NSRect, of textView: NSTextView) -> [CGFloat] {
+        guard let layout = textView.layoutManager, let container = textView.textContainer
+        else { return [] }
+        let font = bodyFont
+        let origin = textView.textContainerOrigin
+        let depth = NotePaperRules.ruleDepth(descent: -font.descender)
+        let rowHeight = NotePaperRules.rowHeight(lineHeight: layout.defaultLineHeight(for: font))
+        let bodyBaseline = layout.defaultBaselineOffset(for: font)
+        let pad = rowHeight
+        var rules: [CGFloat] = []
+        var continuationTop = origin.y
+        let glyphCount = layout.numberOfGlyphs
+        if glyphCount > 0 {
+            let area = rect.offsetBy(dx: -origin.x, dy: -origin.y).insetBy(dx: 0, dy: -pad)
+            let glyphs = layout.glyphRange(forBoundingRect: area, in: container)
+            if glyphs.length > 0 {
+                layout.enumerateLineFragments(forGlyphRange: glyphs) { fragment, _, _, range, _ in
+                    let baseline = fragment.minY + layout.location(forGlyphAt: range.location).y
+                    rules.append(origin.y + baseline + depth)
+                }
+            }
+            continuationTop += layout.lineFragmentRect(
+                forGlyphAt: glyphCount - 1, effectiveRange: nil).maxY
+        }
+        rules += NotePaperRules.continuationRules(
+            firstRuleY: continuationTop + bodyBaseline + depth, rowHeight: rowHeight,
+            minY: rect.minY - pad, maxY: rect.maxY + pad)
+        return rules.filter { $0 >= rect.minY - pad && $0 <= rect.maxY + pad }
+    }
+}
+
 @MainActor
 private final class NoteTextView: NSTextView, LocalPasteEditor {
     var pasteDocumentID = UUID()
+    private(set) var paperInk: NotePaperInk?
+    /// Half the paper inset widens both sides and the origin moves right by the other half, so only the left edge moves.
+    private var paperShift: CGFloat = 0
+    var isRuled: Bool { paperInk != nil }
+
+    override var textContainerOrigin: NSPoint {
+        let origin = super.textContainerOrigin
+        return NSPoint(x: origin.x + paperShift, y: origin.y)
+    }
+
+    func setPaperInk(_ ink: NotePaperInk?) {
+        guard ink != paperInk else { return }
+        let wasRuled = isRuled
+        paperInk = ink
+        if wasRuled != isRuled {
+            let base = textContainerInset.width - paperShift
+            paperShift = isRuled ? NotePaperRules.leadingInset(textInset: base) / 2 : 0
+            textContainerInset = NSSize(width: base + paperShift, height: textContainerInset.height)
+            if let textContainer, textContainer.widthTracksTextView {
+                textContainer.size.width = max(0, bounds.width - textContainerInset.width * 2)
+            }
+            invalidateTextContainerOrigin()
+            (layoutManager as? NoteLayoutManager)?.paperLineSpacing =
+                isRuled ? NotePaperRules.extraLineSpacing : 0
+            if let layoutManager {
+                layoutManager.invalidateLayout(
+                    forCharacterRange: NSRange(location: 0, length: (string as NSString).length),
+                    actualCharacterRange: nil)
+            }
+        }
+        needsDisplay = true
+    }
+
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        guard let ink = paperInk else { return }
+        let scale = window?.backingScaleFactor ?? 2
+        let stroke = NotePaperRules.strokeWidth(scale: scale)
+        ink.rule.setFill()
+        for y in NotePaperLayout.ruleOffsets(in: rect, of: self) {
+            let snapped = NotePaperRules.snapped(y, scale: scale)
+            NSRect(x: rect.minX, y: snapped - stroke / 2, width: rect.width, height: stroke)
+                .fill(using: .sourceOver)
+        }
+        ink.margin.setFill()
+        NSRect(
+            x: NotePaperRules.marginX(scale: scale) - stroke / 2, y: rect.minY,
+            width: stroke, height: rect.height
+        ).fill(using: .sourceOver)
+    }
     var markdownCommandHandler: ((NoteMarkdownCommand) -> Void)?
     var blockFormatHandler: ((NoteBlockFormat) -> Void)?
     var navigationHandler: ((NoteNavigationDirection) -> Void)?

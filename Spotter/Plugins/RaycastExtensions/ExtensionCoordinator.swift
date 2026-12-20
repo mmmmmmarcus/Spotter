@@ -5,13 +5,8 @@ import SwiftUI
 @MainActor
 final class ExtensionCoordinator: ObservableObject {
     unowned let core: AppCore
-    // On by default (owner decision, Nov 2026); only an explicit switch-off is persisted as false.
-    @Published private(set) var enabled = UserDefaults.standard.object(forKey: "raycast-extensions.enabled") as? Bool ?? true
     @Published var packageManager = ExtensionPackageManager(rawValue: UserDefaults.standard.string(forKey: "raycast-extensions.package-manager") ?? "automatic") ?? .automatic {
         didSet { UserDefaults.standard.set(packageManager.rawValue, forKey: "raycast-extensions.package-manager") }
-    }
-    @Published var customSearchPaths = UserDefaults.standard.string(forKey: "raycast-extensions.search-paths") ?? "" {
-        didSet { UserDefaults.standard.set(customSearchPaths, forKey: "raycast-extensions.search-paths") }
     }
     @Published var isBrowsingStore = false
     private var queryObserver: AnyCancellable?
@@ -36,38 +31,12 @@ final class ExtensionCoordinator: ObservableObject {
 
     func start() {
         core.extensions.start(coordinator: self)
-        core.extensions.setShowsInLauncher(UserDefaults.standard.object(forKey: Self.showInLauncherKey) as? Bool ?? true)
         core.extensions.onCommandsChanged = { [weak self] in
             guard let self else { return }
             core.plugins.reloadDynamicCommands(for: .raycastExtensions)
             core.hotKeys.refreshPluginActions(core.plugins.shortcutActions)
         }
-        Task { await core.extensions.setEnabled(enabled) }
-    }
-
-    private static let showInLauncherKey = "raycast-extensions.show-in-launcher"
-
-    func setShowsInLauncher(_ shows: Bool) {
-        core.extensions.setShowsInLauncher(shows)
-        UserDefaults.standard.set(shows, forKey: Self.showInLauncherKey)
-    }
-
-    func setEnabled(_ value: Bool) {
-        if value {
-            let alert = NSAlert()
-            alert.messageText = "Enable Raycast Extensions?"
-            alert.informativeText = "Extensions are third-party JavaScript running on this Mac. They can access files, run commands and contact their own services. Store searches contact Raycast; source installs contact GitHub and package registries when you request them."
-            alert.addButton(withTitle: "Cancel")
-            alert.addButton(withTitle: "Enable")
-            guard alert.runModal() == .alertSecondButtonReturn else { return }
-        }
-        enabled = value
-        UserDefaults.standard.set(value, forKey: "raycast-extensions.enabled")
-        if !value { core.raycastStore.close() }
-        Task {
-            await core.extensions.setEnabled(value)
-            if isBrowsingStore { core.raycastStore.queryChanged(core.palette.query) }
-        }
+        Task { await core.extensions.enable() }
     }
 
     func observe(_ invalidate: @escaping @MainActor () -> Void) -> AnyCancellable {
@@ -134,7 +103,7 @@ final class ExtensionCoordinator: ObservableObject {
 
     func runExtensionCommand(_ entry: AppEntry, arguments: [String: String] = [:], fallbackText: String? = nil,
         launchType: ExtensionLaunchType = .userInitiated, launchContext: [String: RenderValue] = [:]) {
-        guard enabled, let (owner, command) = core.extensions.resolve(entry) else { return }
+        guard let (owner, command) = core.extensions.resolve(entry) else { return }
         if isBrowsingStore { core.raycastStore.close(); isBrowsingStore = false }
         if !core.isPaletteShowing { target = NSWorkspace.shared.frontmostApplication }
         if launchType == .userInitiated, command.arguments.contains(where: { arguments[$0.name] == nil }) {
@@ -159,7 +128,6 @@ final class ExtensionCoordinator: ObservableObject {
     }
 
     func handleURL(_ url: URL) {
-        guard enabled else { return }
         switch ExtensionOAuthSession.handleCallbackURL(url) {
         case .delivered: reopenPalette(hasRunningCommand: core.extensions.running != nil); return
         case .expired: showHUD("The extension login has expired. Try again."); return

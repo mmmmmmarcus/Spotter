@@ -4,7 +4,6 @@ import NaturalLanguage
 
 @MainActor
 final class TranslateManager: ObservableObject {
-    static let provider = "Google Cloud Translation"
     static let providerURL = URL(string: "https://cloud.google.com/translate/docs/setup")!
     private nonisolated static let endpoint = URL(
         string: "https://translation.googleapis.com/language/translate/v2")!
@@ -20,12 +19,14 @@ final class TranslateManager: ObservableObject {
     /// Which surface the plugin's one palette screen shows; set by whichever entry point opened it.
     @Published private(set) var screen: TranslateScreen = .selection
     @Published private(set) var apiKey: String
+    @Published private(set) var provider: TranslationProvider
     @Published private(set) var targetCodes: [String]
     @Published private(set) var validation: Validation = .unknown
 
     // Kept from the Selection Tools era so an existing key and target list survive the split.
     private static let apiKeyKey = "selection-tools.google-translate-api-key"
     private static let targetsKey = "selection-tools.translation-targets"
+    private static let providerKey = "translate.provider"
     private let defaults: UserDefaults
     private var translationTask: Task<Void, Never>?
     private var pauseTask: Task<Void, Never>?
@@ -37,15 +38,25 @@ final class TranslateManager: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        apiKey = defaults.string(forKey: Self.apiKeyKey) ?? ""
+        let key = defaults.string(forKey: Self.apiKeyKey) ?? ""
+        let resolved = TranslationProvider.resolved(
+            stored: defaults.string(forKey: Self.providerKey), hasGoogleKey: !key.isEmpty)
+        // Written once so adding a key later never silently moves an Apple user onto a billed provider.
+        defaults.set(resolved.rawValue, forKey: Self.providerKey)
+        apiKey = key
+        provider = resolved
         let stored = defaults.stringArray(forKey: Self.targetsKey)
         targetCodes = TranslationLanguages.targets(for: stored ?? TranslationLanguages.defaultTargetCodes)
             .map(\.code)
     }
 
-    /// The API key is the gate: with no key no request can be made, so entering one is the consent
-    /// act. See `AGENTS.md` — this mirrors the OpenRouter decision and is not a pattern to copy.
-    var isTranslationReady: Bool { !apiKey.isEmpty }
+    /// Google's key is its gate (the OpenRouter decision in `AGENTS.md`); Apple sends nothing and needs none.
+    var isTranslationReady: Bool { provider.isReady(hasGoogleKey: !apiKey.isEmpty) }
+
+    /// Why a surface cannot translate right now, or nil when it can.
+    var unavailableReason: String? {
+        isTranslationReady ? nil : GoogleTranslationError.missingAPIKey.localizedDescription
+    }
 
     var targets: [TranslationLanguage] { TranslationLanguages.targets(for: targetCodes) }
 
@@ -67,6 +78,14 @@ final class TranslateManager: ObservableObject {
         } else {
             defaults.set(trimmed, forKey: Self.apiKeyKey)
         }
+    }
+
+    func setProvider(_ provider: TranslationProvider) {
+        guard provider != self.provider else { return }
+        cancelWork()
+        self.provider = provider
+        state = .idle
+        defaults.set(provider.rawValue, forKey: Self.providerKey)
     }
 
     func addTarget(_ code: String) {
@@ -147,8 +166,8 @@ final class TranslateManager: ObservableObject {
     // MARK: - Translation
 
     func translate(_ original: String) {
-        guard !apiKey.isEmpty else {
-            showFailure(GoogleTranslationError.missingAPIKey.localizedDescription)
+        if let reason = unavailableReason {
+            showFailure(reason)
             return
         }
         guard !original.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -168,9 +187,10 @@ final class TranslateManager: ObservableObject {
             return
         }
 
-        // Detected here, on this Mac, so a target the text is already written in costs neither a
-        // request nor a row the user has to skip past.
-        let source = Self.detectedLanguage(in: original)
+        // Detected here, on this Mac, so a target the text is already written in costs neither a request nor a row.
+        let provider = provider
+        let source = provider == .apple
+            ? AppleTranslator.detectedSource(in: original) : Self.detectedLanguage(in: original)
         let wanted = configured.filter {
             !TranslationLanguages.isSameLanguage(target: $0.code, as: source)
         }
@@ -186,25 +206,20 @@ final class TranslateManager: ObservableObject {
         let key = apiKey
         let memoKey = memoKey(for: original)
         translationTask = Task { [weak self] in
-            guard let self else { return }
-            do {
-                let rows = try await Self.translate(original, into: wanted, apiKey: key)
-                try Task.checkCancellation()
-                guard self.apiKey == key else { return }
-                let result = TranslationResult(
-                    original: original, sourceLanguage: source, rows: rows)
-                self.memo.insert(result, for: memoKey)
-                self.state = .translated(result)
-                self.translationTask = nil
-            } catch is CancellationError {
-            } catch {
-                guard self.apiKey == key else { return }
-                let message = (error as? GoogleTranslationError)?.localizedDescription
-                    ?? "Google Cloud Translation could not be reached."
-                self.state = .failed(message)
-                self.translationTask = nil
-                AppLog.error("translate", "Translation failed: \(message)")
+            let rows = provider == .apple
+                ? await AppleTranslator.translate(original, from: source, into: wanted)
+                : await Self.translate(original, into: wanted, apiKey: key)
+            guard let self, !Task.isCancelled, self.apiKey == key, self.provider == provider
+            else { return }
+            for failure in Set(rows.compactMap(\.failure)) {
+                AppLog.error("translate", "Translation failed: \(failure)")
             }
+            let settled = TranslateState.settled(
+                original: original, sourceLanguage: source, rows: rows)
+            // Only a complete result is memoized, so a later download or retry still runs.
+            if case .translated(let result) = settled { self.memo.insert(result, for: memoKey) }
+            self.state = settled
+            self.translationTask = nil
         }
     }
 
@@ -235,7 +250,7 @@ final class TranslateManager: ObservableObject {
             return rowID == TranslateRowID.original ? original : nil
         case .translated(let translation):
             if rowID == TranslateRowID.original { return translation.original }
-            return translation.rows.first { $0.code == rowID }?.text
+            return translation.rows.first { $0.code == rowID && $0.failure == nil }?.text
         case .idle, .failed:
             return nil
         }
@@ -267,7 +282,7 @@ final class TranslateManager: ObservableObject {
     }
 
     private func memoKey(for text: String) -> TranslationMemo.Key {
-        TranslationMemo.key(text: text, targets: targetCodes)
+        TranslationMemo.key(text: text, targets: targetCodes, provider: provider)
     }
 
     /// On-device and offline: `NLLanguageRecognizer` reads the text without it leaving the Mac.
@@ -283,26 +298,29 @@ final class TranslateManager: ObservableObject {
         return URLSession(configuration: configuration)
     }()
 
-    /// One request per target, concurrently, reassembled into the configured target order.
+    /// One request per target, concurrently, reassembled into the configured target order; a failed target fails only its row.
     private nonisolated static func translate(
         _ text: String, into targets: [TranslationLanguage], apiKey: String
-    ) async throws -> [TranslationRow] {
-        let texts = try await withThrowingTaskGroup(of: (Int, String).self) { group in
+    ) async -> [TranslationRow] {
+        let rows = await withTaskGroup(of: (Int, TranslationRow).self) { group in
             for (index, target) in targets.enumerated() {
                 group.addTask {
-                    (index, try await request(text: text, target: target.code, apiKey: apiKey)
-                        .translatedText)
+                    do {
+                        let translated = try await request(
+                            text: text, target: target.code, apiKey: apiKey).translatedText
+                        return (index, TranslationRow(code: target.code, name: target.name, text: translated))
+                    } catch {
+                        let message = (error as? GoogleTranslationError)?.localizedDescription
+                            ?? "Google Cloud Translation could not be reached."
+                        return (index, .failed(target, message))
+                    }
                 }
             }
-            var collected: [Int: String] = [:]
-            for try await (index, translated) in group { collected[index] = translated }
+            var collected: [Int: TranslationRow] = [:]
+            for await (index, row) in group { collected[index] = row }
             return collected
         }
-        return targets.enumerated().compactMap { index, target in
-            texts[index].map {
-                TranslationRow(code: target.code, name: target.name, text: $0)
-            }
-        }
+        return targets.indices.compactMap { rows[$0] }
     }
 
     private nonisolated static func request(

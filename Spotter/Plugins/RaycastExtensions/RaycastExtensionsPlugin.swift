@@ -26,7 +26,7 @@ enum RaycastExtensionsPlugin {
                 id: "command:raycast-extensions:manage", name: "Raycast extension store",
                 systemImage: "puzzlepiece.extension") { core.extensionCoordinator.openStore() }],
             dynamicLauncherCommands: { [weak core] in
-                guard let core, core.extensions.isEnabled, core.extensions.showsInLauncher else { return [] }
+                guard let core, core.extensions.isEnabled else { return [] }
                 return core.extensions.installed.flatMap { owner in
                     owner.manifest.commands.map { command in
                         let ref = ExtensionCommandRef(extensionName: owner.manifest.name, commandName: command.name)

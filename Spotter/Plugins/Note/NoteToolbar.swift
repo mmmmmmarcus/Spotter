@@ -3,9 +3,11 @@ import SwiftUI
 struct NoteOptionsMenu: View {
     let tint: NoteTint?
     let transparency: Double
+    let background: NoteBackgroundStyle
     let hasNote: Bool
     let select: (NoteTint?) -> Void
     let setTransparency: (Double) -> Void
+    let setBackground: (NoteBackgroundStyle) -> Void
     let delete: () -> Void
 
     var body: some View {
@@ -24,6 +26,12 @@ struct NoteOptionsMenu: View {
             )) {
                 ForEach(NoteTransparency.allCases, id: \.self) { preset in
                     Text(preset.title).tag(preset)
+                }
+            }
+            .pickerStyle(.menu)
+            Picker("Background", selection: Binding(get: { background }, set: { setBackground($0) })) {
+                ForEach(NoteBackgroundStyle.allCases, id: \.self) { style in
+                    Text(style.title).tag(style)
                 }
             }
             .pickerStyle(.menu)

@@ -21,7 +21,7 @@ manager — `AppIndex`, `ClipboardStore`, `ClipboardManager`, `QuickClipboardCon
 `AppSettings`, `FavoritesStore`, `VisibilityStore`, `LauncherRankingStore`, `CustomCommandStore`,
 `CalculatorHistoryStore`, `CurrencyRateStore`, `EmojiIndex`, `FrequentEmojiStore`,
 `RunningAppsMonitor`, `WorldClockStore`, `DashboardWidgetsStore`, `KillProcessManager`,
-`OpenRouterStore`, `SelectionToolsManager`, `TranslateManager`, `TextReplacementStore`,
+`FileIndexer`, `FileSearchSession`, `OpenRouterStore`, `SelectionToolsManager`, `TranslateManager`, `TextReplacementStore`,
 `TextReplacementManager`, `NoteStore`, `NoteSyncManager`, `QuicklinkStore`, `QuicklinkManager`,
 `WindowMover`,
 `ScreenshotManager`, `BackgroundTaskStore`, `UpdateStore`, `CommandHUD`,
@@ -71,15 +71,15 @@ reads this same snapshot before resolving and checking the current target indepe
 
 ## Entry points and windows
 
-`SpotterApp` (`@main`) declares only a `MenuBarExtra` scene — the `bolt.square.fill` symbol, hidden
-when Show in Menu Bar is off; everything else visible is driven imperatively from AppKit.
+`SpotterApp` (`@main`) declares only an empty `Settings` scene that carries the app menu's commands;
+Spotter has no menu-bar icon of its own (owner decision, Dec 2026 — only Raycast extensions' menu-bar
+commands appear there). Everything visible is driven imperatively from AppKit.
 
 - **Command palette** — a borderless floating `NSPanel` (`Core/PalettePanel.swift`) hosting SwiftUI
-  via `NSHostingView`, managed by `PaletteWindowController`. It toggles between a compact bar and the
-  full launcher by resizing the window. `PaletteWindowController` solely owns the frame (resolved once
-  per show to a top-left anchor so it grows downward), and the hosting view sets `sizingOptions = []`
-  so SwiftUI never drives the window size — without that the hosting view resizes the panel to fit
-  content and the top edge drifts on the compact↔expanded swap. The panel is drag-movable by its
+  via `NSHostingView`, managed by `PaletteWindowController`. It always opens at one full size. `PaletteWindowController`
+  solely owns the frame (resolved once per show to a top-left anchor), and the hosting view sets
+  `sizingOptions = []` so SwiftUI never drives the window size — without that the hosting view resizes
+  the panel to fit its content and the top edge drifts. The panel is drag-movable by its
   background; a drag re-anchors the session, and with **Remember position** on it persists across
   summons. The panel auto-dismisses on `windowDidResignKey`.
 - **Settings / About** — `SettingsRootView` requires its owning `AppCore` as an initializer argument, so missing ownership wiring fails at compile time rather than crashing when the sidebar renders. Both use plain `NSWindow`s via `AuxWindowController` (in

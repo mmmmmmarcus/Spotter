@@ -3,7 +3,7 @@ import SwiftUI
 /// Settings → Shortcuts: the single home for every shortcut Spotter can bind, as **one table**. The
 /// two app-level summon shortcuts are its first section, then everything the launcher can open —
 /// Applications, System Settings, then Commands split by whoever publishes them. One search field
-/// sits above the table and filters all of it, summon shortcuts included. Each launcher row carries
+/// beside the title filters all of it, summon shortcuts included. Each launcher row carries
 /// an alias field, a hotkey recorder and a visibility checkbox. The table never applies the
 /// visibility filter itself, so a hidden row stays re-checkable here.
 struct ShortcutsSettingsView: View {
@@ -30,16 +30,16 @@ struct ShortcutsSettingsView: View {
         // so the summon shortcuts can be the table's first section instead of a second surface
         // above it.
         VStack(alignment: .leading, spacing: 0) {
-            SettingsHeader(title: "Shortcuts")
-                .padding(.horizontal, Theme.Spacing.xxl)
-                .padding(.top, Theme.Spacing.xxl)
-
-            // Above the table rather than inside it: one search covers the whole table, so it has to
-            // stay put while the table scrolls under it.
-            searchField
-                .padding(.horizontal, Theme.Spacing.xxl)
-                .padding(.top, Theme.Spacing.xxl)
-                .padding(.bottom, Theme.Spacing.lg)
+            // The search shares the title's line so the table starts higher; it stays put while the table scrolls.
+            HStack(alignment: .center, spacing: Theme.Spacing.lg) {
+                SettingsHeader(title: "Shortcuts")
+                Spacer(minLength: Theme.Spacing.lg)
+                searchField
+                    .frame(maxWidth: 260)
+            }
+            .padding(.horizontal, Theme.Spacing.xxl)
+            .padding(.top, Theme.Spacing.xxl)
+            .padding(.bottom, Theme.Spacing.lg)
 
             table
         }
@@ -197,7 +197,7 @@ struct ShortcutsSettingsView: View {
         HStack(spacing: Theme.Spacing.sm) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
-            TextField("Search shortcuts, apps, settings and commands…", text: $query)
+            TextField("Search", text: $query)
                 .textFieldStyle(.plain)
             if !query.isEmpty {
                 Button {
@@ -210,7 +210,8 @@ struct ShortcutsSettingsView: View {
             }
         }
         .font(.body)
-        .padding(Theme.Spacing.lg)
+        .padding(.horizontal, Theme.Spacing.md)
+        .padding(.vertical, Theme.Spacing.sm)
         .background(
             RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
                 .fill(Theme.Colors.cardFill)

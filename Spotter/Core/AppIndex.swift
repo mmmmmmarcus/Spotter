@@ -24,6 +24,8 @@ struct AppEntry: Identifiable, Hashable, Sendable {
     var alternateNames: [String] = []
     /// `CFBundleExecutable`, matched literally as a last resort. Applications only.
     var executableName: String?
+    /// How `name` is typed when it is written in Han, kana or Hangul; `AppIndex` fills it from its caches so no keystroke transcribes.
+    var nameReading: SearchReading?
 
     init(
         id: String, name: String, url: URL, bundleID: String?, kind: Kind,
@@ -54,7 +56,8 @@ struct AppEntry: Identifiable, Hashable, Sendable {
     var searchFields: SearchFields {
         SearchFields(
             names: [name], alternateNames: alternateNames,
-            bundleID: bundleID, executableName: executableName)
+            bundleID: bundleID, executableName: executableName,
+            nameReadings: nameReading.map { [$0] } ?? [])
     }
 
     var kindLabel: String {
@@ -235,6 +238,10 @@ final class AppIndex: ObservableObject {
 
     private var discoveredEntries: [AppEntry] = []
     private var spotlightCache = SpotlightNames.Cache()
+    /// Carried across scans like `spotlightCache`, so a reopen transcribes only names it has not seen.
+    private var scanReadings = SearchReading.Cache()
+    /// Commands and user aliases change on the main actor, a few names at a time.
+    private var mainReadings = SearchReading.Cache()
     private var pluginCommandEntries: [AppEntry] = []
     private var isRefreshing = false
     /// Set when a refresh is requested mid-scan, so a scope edit landing during an in-flight scan isn't silently dropped.
@@ -287,10 +294,14 @@ final class AppIndex: ObservableObject {
             let scopes = settings?.searchScopes ?? SearchScopes.defaults
             // The Spotlight cache rides across passes so a reopen re-reads only bundles whose modification date moved.
             let cache = spotlightCache
-            let (found, updatedCache) = await Task.detached(priority: .utility) {
-                AppIndex.scan(scopes: scopes, cache: SpotlightNames.Cache(reusing: cache))
+            let readings = scanReadings
+            let (found, updatedCache, updatedReadings) = await Task.detached(priority: .utility) {
+                AppIndex.scan(
+                    scopes: scopes, cache: SpotlightNames.Cache(reusing: cache),
+                    readings: SearchReading.Cache(reusing: readings))
             }.value
             spotlightCache = updatedCache
+            scanReadings = updatedReadings
             guard found != discoveredEntries else { continue }
             discoveredEntries = found
             publishEntries()
@@ -298,9 +309,10 @@ final class AppIndex: ObservableObject {
     }
 
     nonisolated private static func scan(
-        scopes: [String], cache: SpotlightNames.Cache
-    ) -> ([AppEntry], SpotlightNames.Cache) {
+        scopes: [String], cache: SpotlightNames.Cache, readings: SearchReading.Cache
+    ) -> ([AppEntry], SpotlightNames.Cache, SearchReading.Cache) {
         var cache = cache
+        var readings = readings
         var seenBundleIDs = Set<String>()
         var result: [AppEntry] = []
         for url in SearchScopes.appBundles(in: scopes) {
@@ -329,7 +341,12 @@ final class AppIndex: ObservableObject {
             $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
         }
         // Settings panes are `.appex` bundles, which carry no Spotlight alternate names.
-        return (apps + SettingsPaneScanner.scan(), cache)
+        let entries = (apps + SettingsPaneScanner.scan()).map { entry in
+            var entry = entry
+            entry.nameReading = readings.reading(for: entry.name)
+            return entry
+        }
+        return (entries, cache, readings)
     }
 
     private func publishEntries() {
@@ -339,6 +356,11 @@ final class AppIndex: ObservableObject {
         let builtIns = CommandRegistry.all.filter { !pluginIDs.contains($0.id) }
         let commands = (builtIns + pluginCommandEntries).sorted {
             $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+        .map { entry in
+            var entry = entry
+            entry.nameReading = mainReadings.reading(for: entry.name)
+            return entry
         }
         let updated = discoveredEntries + commands
         guard updated != apps else { return }
@@ -363,11 +385,12 @@ final class AppIndex: ObservableObject {
 
     private func rank(_ q: String, limit: Int, includeMenus: Bool) -> [AppEntry] {
         let learned = ranking.boosts(query: q)
-        let query = FuzzyMatch.Query(q)
+        let query = FuzzyMatch.Query(q, romanized: true)
         let scored = (apps + (includeMenus ? menuItems : [])).compactMap { app -> (AppEntry, Int)? in
             // Folded in here rather than stored on the entry: an alias edit must not force a rescan.
             var fields = app.searchFields
             fields.userAlias = aliases.alias(for: app.preferenceKey)
+            fields.userAliasReading = fields.userAlias.flatMap { mainReadings.reading(for: $0) }
             guard let score = SearchRelevance.score(query: query, fields: fields) else {
                 return nil
             }

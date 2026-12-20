@@ -189,27 +189,66 @@ struct TranslateTests {
             original: "Hello", sourceLanguage: "en",
             rows: [TranslationRow(code: "ja", name: "Japanese", text: "こんにちは")])
         var memo = TranslationMemo()
-        let jaKey = TranslationMemo.key(text: "Hello", targets: ["ja"])
+        let jaKey = TranslationMemo.key(text: "Hello", targets: ["ja"], provider: .google)
         check("an unseen text is never memoized", memo.value(for: jaKey) == nil)
         memo.insert(jaResult, for: jaKey)
         check("a translated text is answered from the memo", memo.value(for: jaKey) == jaResult)
         check(
             "a different target list is a different bill",
-            memo.value(for: TranslationMemo.key(text: "Hello", targets: ["ja", "fr"])) == nil)
+            memo.value(for: TranslationMemo.key(text: "Hello", targets: ["ja", "fr"], provider: .google)) == nil)
         check(
             "different text is a different bill",
-            memo.value(for: TranslationMemo.key(text: "Hello!", targets: ["ja"])) == nil)
+            memo.value(for: TranslationMemo.key(text: "Hello!", targets: ["ja"], provider: .google)) == nil)
         check(
             "re-inserting the same key does not grow the memo",
             { memo.insert(jaResult, for: jaKey); return memo.count == 1 }())
         for index in 0..<(TranslationMemo.capacity + 8) {
             memo.insert(
                 TranslationResult(original: "t\(index)", sourceLanguage: "en", rows: []),
-                for: TranslationMemo.key(text: "t\(index)", targets: ["ja"]))
+                for: TranslationMemo.key(text: "t\(index)", targets: ["ja"], provider: .google))
         }
         check("the memo stays bounded", memo.count == TranslationMemo.capacity)
         memo.removeAll()
         check("clearing the memo forgets everything", memo.count == 0)
+        memo.insert(jaResult, for: jaKey)
+        check(
+            "switching provider re-translates rather than reusing the other provider's text",
+            memo.value(for: TranslationMemo.key(text: "Hello", targets: ["ja"], provider: .apple)) == nil)
+        let partial = TranslationResult(
+            original: "Hi", sourceLanguage: "en",
+            rows: [
+                TranslationRow(code: "ja", name: "Japanese", text: "やあ"),
+                .failed(TranslationLanguages.targets(for: ["fr"])[0], "French isn't downloaded"),
+            ])
+        let partialKey = TranslationMemo.key(text: "Hi", targets: ["ja", "fr"], provider: .apple)
+        memo.insert(partial, for: partialKey)
+        check("a result with a failed row is never memoized", memo.value(for: partialKey) == nil)
+        check("copy carries only the translations", partial.translatedText == "やあ")
+        check(
+            "the bubble shows a failed target's reason in place",
+            TranslateState.translated(partial).quickPanelText == "やあ\n\nFrench isn't downloaded")
+
+        // One target failing must never fail the others; identical failures everywhere are one failure.
+        let fr = TranslationLanguages.targets(for: ["fr"])[0]
+        let jaLanguage = TranslationLanguages.targets(for: ["ja"])[0]
+        check(
+            "a mixed run stays a translation",
+            TranslateState.settled(original: "Hi", sourceLanguage: "en", rows: partial.rows)
+                == .translated(partial))
+        check(
+            "the same failure on every target collapses to one failure",
+            TranslateState.settled(
+                original: "Hi", sourceLanguage: "en",
+                rows: [.failed(fr, "Offline"), .failed(jaLanguage, "Offline")]) == .failed("Offline"))
+        check(
+            "different failures keep their own rows",
+            {
+                if case .translated = TranslateState.settled(
+                    original: "Hi", sourceLanguage: "en",
+                    rows: [.failed(fr, "French missing"), .failed(jaLanguage, "Japanese missing")])
+                { return true }
+                return false
+            }())
 
         let translation = TranslationResult(
             original: "Hello", sourceLanguage: "en",
@@ -248,12 +287,48 @@ struct TranslateTests {
         let pageTargets = TranslationLanguages.targets(for: ["ja", "fr"])
         func page(
             _ state: TranslateState, _ query: String, hasAPIKey: Bool = true,
-            targets: [TranslationLanguage]? = nil
+            targets: [TranslationLanguage]? = nil, provider: TranslationProvider = .google
         ) -> PluginPaletteSnapshot {
             TranslateResults.snapshot(
                 screen: .compose, state: state, query: query,
-                targets: targets ?? pageTargets, hasAPIKey: hasAPIKey)
+                targets: targets ?? pageTargets, provider: provider, hasAPIKey: hasAPIKey)
         }
+
+        let appleNoKey = page(.idle, " Hello ", hasAPIKey: false, provider: .apple)
+        check("Apple translates with no Google key", appleNoKey.errorMessage == nil)
+        check(
+            "Apple's page still waits for the pause",
+            appleNoKey.emptyMessage == "Pause typing to translate into Japanese, French")
+        check(
+            "Apple says it is translating on this Mac",
+            page(.loading(original: "Hello", targets: pageTargets), "Hello", provider: .apple)
+                .loadingMessage == "Translating on this Mac…")
+        let failedRows = page(.translated(partial), "Hi", provider: .apple)
+        check("a failed target keeps its own row", failedRows.items.map(\.id) == ["ja", "fr"])
+        check(
+            "a failed target's row opens Translate settings",
+            failedRows.items.last?.primaryActionTitle == "Open Translate Settings"
+                && TranslateResults.isFailedRow("fr", in: .translated(partial))
+                && !TranslateResults.isFailedRow("ja", in: .translated(partial)))
+
+        check(
+            "an unanswered provider follows the key: no key means Apple",
+            TranslationProvider.resolved(stored: nil, hasGoogleKey: false) == .apple)
+        check(
+            "an existing Google user keeps Google",
+            TranslationProvider.resolved(stored: nil, hasGoogleKey: true) == .google)
+        check(
+            "a stored choice wins over the key",
+            TranslationProvider.resolved(stored: "apple", hasGoogleKey: true) == .apple)
+        check(
+            "an unreadable stored choice falls back to the key rule",
+            TranslationProvider.resolved(stored: "deepl", hasGoogleKey: false) == .apple)
+        check("Apple needs no key", TranslationProvider.apple.isReady(hasGoogleKey: false))
+        check("Google needs its key", !TranslationProvider.google.isReady(hasGoogleKey: false))
+        check(
+            "a Google page without a key names the missing key",
+            page(.idle, "Hello", hasAPIKey: false, provider: .google).errorMessage
+                == GoogleTranslationError.missingAPIKey.localizedDescription)
 
         let noKey = page(.idle, "Hello", hasAPIKey: false)
         check("the Translate page offers no row without a key", noKey.items.isEmpty)
@@ -329,6 +404,62 @@ struct TranslateTests {
         check(
             "an empty target list explains itself",
             GoogleTranslationError.noTargets.localizedDescription.contains("Translate settings"))
+
+        // Apple's translator speaks Locale.Language, so Google's spellings must map onto it.
+        check("Simplified Chinese is zh-Hans for Apple", AppleTranslationLanguages.identifier(for: "zh-CN") == "zh-Hans")
+        check("Traditional Chinese is zh-Hant for Apple", AppleTranslationLanguages.identifier(for: "zh-TW") == "zh-Hant")
+        check("Hebrew is he for Apple", AppleTranslationLanguages.identifier(for: "iw") == "he")
+        check("Norwegian is Bokmål for Apple", AppleTranslationLanguages.identifier(for: "no") == "nb")
+        check("other codes pass through", AppleTranslationLanguages.identifier(for: "ja") == "ja")
+        let supported = ["en-US", "en-GB", "zh-Hans-CN", "zh-Hant-TW", "ja-JP", "pt-BR", "ar-AE"]
+            .map(Locale.Language.init(identifier:))
+        check("a region is not a language", AppleTranslationLanguages.isSameLanguage(
+            Locale.Language(identifier: "ar-EG"), Locale.Language(identifier: "ar-SA")))
+        check("a script is a language", !AppleTranslationLanguages.isSameLanguage(
+            Locale.Language(identifier: "zh-Hans"), Locale.Language(identifier: "zh-Hant")))
+        check("Apple supports a target in any region", AppleTranslationLanguages.supports("pt", among: supported))
+        check("Apple support respects script", AppleTranslationLanguages.supports("zh-TW", among: supported))
+        check("an unsupported target is reported", !AppleTranslationLanguages.supports("fi", among: supported))
+        let englishVariants = AppleTranslationLanguages.variants(
+            of: Locale.Language(identifier: "en"), among: supported).map(\.minimalIdentifier)
+        check("variants start with the language itself", englishVariants.first == "en")
+        check("variants include every regional download", Set(englishVariants).isSuperset(of: ["en-GB"]))
+        check(
+            "variants never cross script",
+            AppleTranslationLanguages.variants(
+                of: Locale.Language(identifier: "zh-Hans"), among: supported)
+                .allSatisfy { Locale.Language(identifier: $0.maximalIdentifier).script?.identifier == "Hans" })
+        check(
+            "a reader's language wins an ambiguous detection",
+            AppleTranslationLanguages.weightedSource(
+                hypotheses: ["nl": 0.4, "de": 0.35], readerLanguages: ["de-DE"]) == "de")
+        check(
+            "a clear detection still beats the reader's language",
+            AppleTranslationLanguages.weightedSource(
+                hypotheses: ["ja": 0.98, "en": 0.01], readerLanguages: ["en-US"]) == "ja")
+        check(
+            "no hypothesis means no weighted source",
+            AppleTranslationLanguages.weightedSource(hypotheses: ["und": 1], readerLanguages: ["en"]) == nil)
+        check(
+            "a download pairs with the reader's language",
+            AppleTranslationLanguages.downloadPartner(
+                for: "ja", readerLanguages: ["en-US"], otherTargets: ["fr"]) == "en-US")
+        check(
+            "a reader-language target pairs with another target",
+            AppleTranslationLanguages.downloadPartner(
+                for: "en", readerLanguages: ["en-GB"], otherTargets: ["zh-CN"]) == "zh-CN")
+        check(
+            "a lone English target still gets a partner",
+            AppleTranslationLanguages.downloadPartner(
+                for: "en", readerLanguages: ["en-US"], otherTargets: []) == "zh-CN")
+        check(
+            "a missing target points at Translate settings",
+            AppleTranslationFailure.notInstalled(language: "Japanese", isTarget: true)
+                .localizedDescription.contains("Translate settings"))
+        check(
+            "a missing source points at System Settings",
+            AppleTranslationFailure.notInstalled(language: "German", isTarget: false)
+                .localizedDescription.contains("Translation Languages"))
 
         print(failures == 0 ? "\nTranslate: ALL PASSED" : "\n\(failures) FAILED")
         exit(failures == 0 ? 0 : 1)

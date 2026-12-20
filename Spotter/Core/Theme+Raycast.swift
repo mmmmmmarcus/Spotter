@@ -99,8 +99,6 @@ extension Theme {
         static let searchFieldMinWidth: CGFloat = 60
         /// Room above the search row, constant so typing never shifts the bar.
         static let headerPadding: CGFloat = 10
-        /// Collapsed compact bar: the search row centered in symmetric `headerPadding` slack.
-        static let compactHeight: CGFloat = headerHeight + headerPadding * 2
         /// How close a dragged palette must be to the invisible vertical centre line.
         static let paletteSnapDistance: CGFloat = 8
         /// A restored position needs this much bar on a display to still be grabbable.

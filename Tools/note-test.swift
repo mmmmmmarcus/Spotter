@@ -240,6 +240,9 @@ struct NoteTests {
         check("window transparency defaults to zero", 0.0, store.windowTransparency)
         store.setWindowTransparency(0.35)
         check("window transparency snaps to medium", 0.45, store.windowTransparency)
+        check("background defaults to plain", NoteBackgroundStyle.plain, store.backgroundStyle)
+        store.setBackgroundStyle(.linedPaper)
+        check("background switches to lined paper", NoteBackgroundStyle.linedPaper, store.backgroundStyle)
         var titleChanges = 0
         store.onTitlesChanged = { titleChanges += 1 }
         store.updateSelectedContent("# Persisted\nBody")
@@ -257,6 +260,34 @@ struct NoteTests {
         check("persist count", 1, reopened.notes.count)
         check("persist content", "# Persisted\nBody", reopened.selectedNote?.content)
         check("window transparency persists", 0.45, reopened.windowTransparency)
+        check("background style persists", NoteBackgroundStyle.linedPaper, reopened.backgroundStyle)
+        defaults.set("graph-paper", forKey: "note.background-style")
+        check("an unknown background reads as plain", NoteBackgroundStyle.plain,
+              NoteStore(fileURL: fileURL, defaults: defaults, now: { fixedDate }).backgroundStyle)
+        defaults.set(NoteBackgroundStyle.linedPaper.rawValue, forKey: "note.background-style")
+
+        // Lined Paper geometry: Clackety Clack's dirty-rect row range, pixel snapping and continuation.
+        check("paper rows cover only the dirty rect", 2...4,
+              NotePaperRules.rowRange(firstRuleY: 10, rowHeight: 20, minY: 45, maxY: 95))
+        check("a rect above the first rule clamps to row zero", 0...1,
+              NotePaperRules.rowRange(firstRuleY: 10, rowHeight: 20, minY: -100, maxY: 30))
+        check("a rect between two rules draws none", nil as ClosedRange<Int>?,
+              NotePaperRules.rowRange(firstRuleY: 10, rowHeight: 20, minY: 31, maxY: 49))
+        check("a zero row height draws none", nil as ClosedRange<Int>?,
+              NotePaperRules.rowRange(firstRuleY: 10, rowHeight: 0, minY: 0, maxY: 100))
+        check("continuation rules step one body row", [50.0, 70.0, 90.0] as [CGFloat],
+              NotePaperRules.continuationRules(firstRuleY: 50, rowHeight: 20, minY: 40, maxY: 95))
+        check("continuation never runs back above the text", [50.0] as [CGFloat],
+              NotePaperRules.continuationRules(firstRuleY: 50, rowHeight: 20, minY: 0, maxY: 60))
+        check("Retina snaps to half points", 12.5 as CGFloat, NotePaperRules.snapped(12.7, scale: 2))
+        check("1x snaps to whole points", 12.0 as CGFloat, NotePaperRules.snapped(12.7, scale: 1))
+        check("strokes are two device pixels on Retina", 1.0 as CGFloat, NotePaperRules.strokeWidth(scale: 2))
+        check("strokes are two device pixels at 1x", 2.0 as CGFloat, NotePaperRules.strokeWidth(scale: 1))
+        check("margin sits 28 points in", 28.0 as CGFloat, NotePaperRules.marginX(scale: 2))
+        check("text clears the margin line", 18.0 as CGFloat, NotePaperRules.leadingInset(textInset: 20))
+        check("a wide inset needs no extra", 0.0 as CGFloat, NotePaperRules.leadingInset(textInset: 60))
+        check("a rule sits mid-gap below the descent", 5.0 as CGFloat, NotePaperRules.ruleDepth(descent: 3))
+        check("a ruled row adds the paper spacing", 20.0 as CGFloat, NotePaperRules.rowHeight(lineHeight: 16))
 
         let secondID = reopened.createNote(content: "Second")
         await reopened.flush()

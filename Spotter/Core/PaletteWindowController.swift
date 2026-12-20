@@ -8,7 +8,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
     private(set) var previousApp: NSRunningApplication?
     private var localPasteTarget: LocalTextPasteTarget?
     private var popToRootTimer: Timer?
-    /// Left/top edge of the panel, resolved once per show and reused across compact↔expanded resizes so both states share an exact top edge (only the height changes). Cleared on hide so the next summon re-resolves for the current screen.
+    /// Left/top edge of the panel, resolved once per show and reused for the whole session. Cleared on hide so the next summon re-resolves for the current screen.
     private var anchor: (x: CGFloat, topEdgeY: CGFloat)?
     /// True while `positionPanel` is writing the frame, so the resulting `windowDidMove` isn't mistaken for a user drag.
     private var isPositioningPanel = false
@@ -40,10 +40,9 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         if core.settings.lockInputToEnglish { InputSourceLock.selectASCIIKeyboard() }
         // Open disarmed: the pointer may already sit over a row, but nothing should be highlighted until the user actually moves it.
         core.palette.hoverHighlightArmed = false
-        // Re-resolve the anchor for wherever the user is summoning now, then hold it for the whole session so compact↔expanded resizes never move the window.
+        // Re-resolve the anchor for wherever the user is summoning now, then hold it for the whole session.
         anchor = nil
-        // Size + place the panel to the current collapsed state before ordering front, so a compact summon never flashes at full size.
-        positionPanel(panel, collapsed: core.paletteIsCollapsed)
+        positionPanel(panel)
         // Before the layout flush below, so anything that goes quiet off-screen (the widget strip's clock) is already ticking when that first frame is measured.
         core.paletteVisibilityDidChange(to: true)
         // Flush the hosting view's first-mount layout while still off-screen, so the one-time safe-area settle of the `safeAreaInset` header doesn't nudge the search placeholder on the first visible frame.
@@ -228,24 +227,18 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         panel.orderOut(nil)
         DispatchQueue.main.async { [weak self] in
             guard let self, let panel = self.panel else { return }
-            self.positionPanel(panel, collapsed: self.core.paletteIsCollapsed)
+            self.positionPanel(panel)
             panel.makeKeyAndOrderFront(nil)
             panel.orderFrontRegardless()
             self.isRepositioningVisiblePanel = false
         }
     }
 
-    /// Resize the panel to the given collapsed state, keeping the top edge anchored. Applied even while hidden (e.g. compact toggled in Settings) so the window is already correctly sized before the next show — otherwise the list would mount at the stale size and open scrolled up.
-    func applyCollapsed(_ collapsed: Bool) {
-        guard let panel else { return }
-        positionPanel(panel, collapsed: collapsed)
-    }
-
-    /// Size the panel to compact/expanded height (width fixed) and place it against the session anchor so its top edge stays put and the list grows downward. Resize is instant (no animation, matching Raycast). The anchor names the *glass* top edge; the frame extends one drag-strip above it.
-    private func positionPanel(_ panel: NSPanel, collapsed: Bool) {
+    /// Size the panel and place it against the session anchor. The anchor names the *glass* top edge; the frame extends one drag-strip above it.
+    private func positionPanel(_ panel: NSPanel) {
         guard let anchor = resolveAnchor() else { return }
         let strip = PaletteDragHandleView.stripHeight
-        let height = (collapsed ? Theme.Size.compactHeight : Theme.Size.panelHeight) + strip
+        let height = Theme.Size.panelHeight + strip
         let frame = NSRect(
             x: anchor.x, y: anchor.topEdgeY + strip - height,
             width: Theme.Size.panelWidth, height: height)
@@ -262,7 +255,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
     }
 
-    /// The current session's anchor, resolved from the target screen on first use and cached until hide — so compact and expanded placements can never read a different `visibleFrame`.
+    /// The current session's anchor, resolved from the target screen on first use and cached until hide — so every placement in a session reads the same `visibleFrame`.
     private func resolveAnchor() -> (x: CGFloat, topEdgeY: CGFloat)? {
         if let anchor { return anchor }
         guard let screen = targetScreen() else { return nil }
@@ -287,7 +280,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         return resolved
     }
 
-    /// A user drag re-anchors the session and, when the setting is on, is remembered for later summons. Programmatic frames set `isPositioningPanel`, so a compact↔expanded resize never reads as a move.
+    /// A user drag re-anchors the session and, when the setting is on, is remembered for later summons. Programmatic frames set `isPositioningPanel`, so a reposition never reads as a move.
     func windowDidMove(_ notification: Notification) {
         guard !isPositioningPanel, let panel, notification.object as? NSWindow === panel else {
             return

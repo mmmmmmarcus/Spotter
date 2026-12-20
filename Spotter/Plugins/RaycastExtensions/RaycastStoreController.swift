@@ -33,7 +33,7 @@ final class RaycastStoreController: ObservableObject {
         results = []
         if !busy { status = nil }
         searching = false
-        guard core.extensionCoordinator.enabled, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             ExtensionGitHubSource(query) == nil else { return }
         searching = true
         searchTask = Task {
@@ -51,7 +51,7 @@ final class RaycastStoreController: ObservableObject {
     }
 
     func snapshot(query: String) -> PluginPaletteSnapshot {
-        RaycastStorePresentation.snapshot(query: query, enabled: core.extensionCoordinator.enabled,
+        RaycastStorePresentation.snapshot(query: query,
             busy: busy, searching: searching, status: status, results: results,
             installedNames: Set(core.extensions.installed.map(\.id)))
     }
@@ -59,15 +59,12 @@ final class RaycastStoreController: ObservableObject {
     func activate(_ id: String, query: String) {
         if id == "cancel" { close(); status = "Installation cancelled."; return }
         guard !busy else { return }
-        if id == "enable" { core.extensionCoordinator.setEnabled(true); return }
-        guard core.extensionCoordinator.enabled else { return }
         switch id {
         case "source":
             guard let source = ExtensionGitHubSource(query) else { return }
             run {
                 let owner = try await self.core.extensions.install(source,
                     packageManager: self.core.extensionCoordinator.packageManager,
-                    additionalSearchPaths: self.core.extensionCoordinator.customSearchPaths.split(separator: "\n").map(String.init),
                     onProgress: self.progress())
                 self.setStatus("Installed \(owner.title). Settings are in the Raycast Extension sidebar group.")
             }

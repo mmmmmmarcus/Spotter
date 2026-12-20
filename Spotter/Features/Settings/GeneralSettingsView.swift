@@ -5,8 +5,6 @@ struct GeneralSettingsView: View {
     @ObservedObject private var hyperTap = AppCore.shared.hyperKeyTap
     @ObservedObject private var doubleTap = AppCore.shared.hotKeys.doubleTapMonitor
     @ObservedObject private var launcherRanking = AppCore.shared.launcherRanking
-    // Same UserDefaults key the `App` binds its `MenuBarExtra(isInserted:)` to — toggling here updates the menu-bar icon live, with no shared observable between them.
-    @AppStorage(SettingsKey.showInMenuBar) private var showInMenuBar = true
     @State private var confirmingRankingReset = false
 
     /// The Hyper modifier chord as prose glyphs, tracking the Include Shift toggle.
@@ -53,12 +51,6 @@ struct GeneralSettingsView: View {
                 }
                 SettingsRow(title: "Launch at login") {
                     Toggle("", isOn: $settings.launchAtLogin)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                }
-                SettingsRow(title: "Show in menu bar") {
-                    Toggle("", isOn: $showInMenuBar)
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .controlSize(.small)
@@ -160,20 +152,6 @@ struct GeneralSettingsView: View {
             }
 
             Section("Appearance") {
-                SettingsRow(title: "Compact mode") {
-                    Toggle("", isOn: $settings.compactMode)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                }
-                SettingsRow(title: "Show favorites in compact mode") {
-                    Toggle("", isOn: $settings.showFavoritesInCompactMode)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .disabled(!settings.compactMode)
-                }
-                .opacity(settings.compactMode ? 1 : 0.5)
                 SettingsRow(title: "Follow the cursor across displays") {
                     Toggle("", isOn: $settings.openOnCursorScreen)
                         .labelsHidden()

@@ -42,19 +42,9 @@ struct RootPaletteView: View {
 
     private var isQueryEmpty: Bool { vm.query.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    /// Slim compact bar vs. full window — the single source of truth lives on `AppCore` so the window controller and this view can never disagree.
-    private var isCollapsed: Bool { core.paletteIsCollapsed }
-
     private var modePlaceholder: String {
         guard let id = activePluginID else { return vm.mode.placeholder }
         return plugins.paletteScreenPlaceholder(for: id) ?? vm.mode.placeholder
-    }
-
-    /// Favorite slots shown in the compact bar: up to 5 launchable apps, or the first 4 plus an overflow "…" that expands the window. Evaluated only in the compact render and on the rare ⌘N keypress.
-    private var compactFavoriteSlots: [CompactFavoriteSlot] {
-        let favs = favorites.ordered(appIndex.matches("").filter(visibility.isVisible)).favorites
-        if favs.count <= 5 { return favs.map(CompactFavoriteSlot.app) }
-        return favs.prefix(4).map(CompactFavoriteSlot.app) + [.more]
     }
 
     /// Ordered launcher results (the single source of truth for list, selection and activation): an
@@ -420,27 +410,19 @@ struct RootPaletteView: View {
         pillLabel: String, showPrimaryAction: Bool, showActionGroup: Bool,
         showActionsButton: Bool
     ) -> some View {
-        // The `header` (and its single search field) is always attached in the same position via safeAreaInset so its focus survives the compact↔expanded swap — only the results below it toggle. Collapsed shows the bar alone; expanded floats header + action bar over the list with edge-dissolve (see docs/ui.md).
-        Group {
-            if isCollapsed {
-                Color.clear
-            } else {
-                content(
-                    apps: apps, tasks: tasks, clips: clips, hist: hist,
-                    emojiSections: emojiSections, inline: inline,
-                    fallbacks: fallbacks, plugin: plugin,
-                    dashboard: dashboard, selection: selection,
-                    sections: sections, usage: usage
-                )
-            }
-        }
+        // Header and action bar float over the list via safeAreaInset with edge-dissolve (see docs/ui.md).
+        content(
+            apps: apps, tasks: tasks, clips: clips, hist: hist,
+            emojiSections: emojiSections, inline: inline,
+            fallbacks: fallbacks, plugin: plugin,
+            dashboard: dashboard, selection: selection,
+            sections: sections, usage: usage
+        )
         .safeAreaInset(edge: .top, spacing: Theme.Size.headerContentGap) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !isCollapsed {
-                bottomBar(
-                    pillLabel: pillLabel, showPrimaryAction: showPrimaryAction,
-                    showActionGroup: showActionGroup, showActionsButton: showActionsButton)
-            }
+            bottomBar(
+                pillLabel: pillLabel, showPrimaryAction: showPrimaryAction,
+                showActionGroup: showActionGroup, showActionsButton: showActionsButton)
         }
         // Menus are in-window overlays anchored to a bottom corner, so they stay clipped inside the panel — never a system popover spilling outside the window.
         .overlay {
@@ -501,7 +483,7 @@ struct RootPaletteView: View {
                 .transition(.opacity)
             }
         }
-        // The window's own frame (driven by `PaletteWindowController`) is the size source of truth; filling it keeps the glass background and corner clip matched to the current compact/expanded window height.
+        // The window's own frame (driven by `PaletteWindowController`) is the size source of truth; filling it keeps the glass background and corner clip matched to the window.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Theme.Colors.panelScrim)
         .background(VisualEffectView())
@@ -605,36 +587,12 @@ struct RootPaletteView: View {
         // Shift-Tab reaches us as a token for the same reason ⌘. does: AppKit gives the chord to the field editor before `onKeyPress` can see it.
         .onChange(of: vm.backTabToken) { handleTab(shift: true) }
         .onAppear { searchFocused = wantsSearchFocus }
-        // Typing/clearing/overflow/settings all flip `paletteIsCollapsed`; resize the window to match.
-        .onChange(of: core.paletteIsCollapsed) { core.syncPaletteSize() }
     }
 
     private func paletteWithKeyHandlers<Content: View>(_ content: Content) -> some View {
         content
-        // ⌘1–⌘5 launch the compact bar's favorite slots (or expand, for the "…" overflow slot).
-        .onKeyPress(keys: ["1", "2", "3", "4", "5"], phases: .down) { press in
-            guard !aliasEditorOpen, isCollapsed, settings.showFavoritesInCompactMode,
-                press.modifiers.contains(.command),
-                let digit = press.key.character.wholeNumberValue
-            else { return .ignored }
-            let slots = compactFavoriteSlots
-            let index = digit - 1
-            guard slots.indices.contains(index) else { return .ignored }
-            switch slots[index] {
-            case .app(let app): core.launch(app)
-            case .more: core.expandFromCompact()
-            }
-            return .handled
-        }
         .onKeyPress(.downArrow) {
             if confirmOpen || aliasEditorOpen { return .handled }
-            if isCollapsed {
-                // The compact bar has no visible selection; Down reveals the list at its first row
-                // while the shared search field stays mounted and focused.
-                vm.selection = 0
-                core.expandFromCompact()
-                return .handled
-            }
             if menuOpen {
                 moveMenu(1)
                 return .handled
@@ -646,7 +604,6 @@ struct RootPaletteView: View {
         }
         .onKeyPress(.upArrow) {
             if confirmOpen || aliasEditorOpen { return .handled }
-            if isCollapsed { return .ignored }
             if menuOpen {
                 moveMenu(-1)
                 return .handled
@@ -785,8 +742,6 @@ struct RootPaletteView: View {
         // ⌘K toggles the actions panel for the current selection.
         .onKeyPress(keys: ["k"], phases: .down) { press in
             guard press.modifiers.contains(.command), !aliasEditorOpen else { return .ignored }
-            // The Actions menu has no anchor in the compact bar (no bottom bar); swallow ⌘K there.
-            guard !isCollapsed else { return .handled }
             // Chat and Emoji have actions available even without a selected result.
             guard resultCount > 0 || raycastScreen?.actsWithoutRows == true || vm.mode == .emoji else { return .handled }
             // A task row's only menu is calling the work off, so it opens only when it can be.
@@ -820,7 +775,7 @@ struct RootPaletteView: View {
         }
         // Keep the filter shortcut useful without opening a menu; Shift reverses the cycle.
         .onKeyPress(keys: ["p", "P"], phases: .down) { press in
-            guard press.modifiers.contains(.command), vm.mode == .clipboard, !isCollapsed,
+            guard press.modifiers.contains(.command), vm.mode == .clipboard,
                 !aliasEditorOpen
             else { return .ignored }
             let filters = ClipboardFilter.allCases
@@ -829,10 +784,10 @@ struct RootPaletteView: View {
             selectClipboardFilter(filters[(index + step + filters.count) % filters.count])
             return .handled
         }
-        // Both cases are listed because Shift uppercases the reported key. The compact bar is excluded like ⌘K — it shows no selection to aim a destructive action at.
+        // Both cases are listed because Shift uppercases the reported key.
         .onKeyPress(keys: ["q", "Q"], phases: .down) { press in
             guard press.modifiers.contains(.control), press.modifiers.contains(.shift),
-                !isCollapsed, !aliasEditorOpen, vm.mode == .launcher, let app = selectedAppEntry,
+                !aliasEditorOpen, vm.mode == .launcher, let app = selectedAppEntry,
                 app.kind == .application, core.runningApps.isRunning(app)
             else { return .ignored }
             core.quit(app)
@@ -890,11 +845,11 @@ struct RootPaletteView: View {
                 RaycastSearchAccessory(core: core)
             }
             // The clipboard's type filter sits at the trailing edge of its own search bar, where it filters.
-            if vm.mode == .clipboard, !isCollapsed {
+            if vm.mode == .clipboard {
                 ClipboardTypeMenu(filter: vm.clipboardFilter, select: selectClipboardFilter)
                     .fixedSize()
             }
-            if vm.mode == .plugin(.calendarSchedule), !isCollapsed {
+            if vm.mode == .plugin(.calendarSchedule) {
                 ScheduleHeaderControls(model: core.calendarSchedule, dashboard: core.dashboardWidgets, today: {
                     closeMenus()
                     core.calendarSchedule.today()
@@ -906,27 +861,16 @@ struct RootPaletteView: View {
                 }
                 .fixedSize()
             }
-            // Compact bar pins favorites to the right of the field; expanded shows them as list rows instead.
-            if isCollapsed, settings.showFavoritesInCompactMode {
-                let slots = compactFavoriteSlots
-                if !slots.isEmpty {
-                    CompactFavoritesRow(
-                        slots: slots,
-                        onLaunch: { core.launch($0) },
-                        onOverflow: { core.expandFromCompact() }
-                    )
-                }
-            }
         }
         // Align the search icon with the list rows and section headers below (list inset + row inset).
         .padding(.horizontal, Theme.Spacing.md * 2)
-        // Fixed row height + top padding, identical in both states, so typing (which flips compact→expanded) can't move the search bar. Compact centers the row in symmetric slack; expanded floats the same row over the list.
+        // Fixed row height + top padding so the search bar never shifts between modes.
         .frame(height: Theme.Size.headerHeight)
         .padding(.top, Theme.Size.headerPadding)
         .frame(maxWidth: .infinity)
     }
 
-    /// The one search field, kept in a single tree position (the `header`) so its focus survives the compact↔expanded swap.
+    /// The one search field, kept in a single tree position (the `header`) so its focus survives mode switches.
     private var searchField: some View {
         TextField(
             "", text: $vm.query,
@@ -1420,8 +1364,6 @@ struct RootPaletteView: View {
     }
 
     private func activateSelection() {
-        // Nothing is visibly selected in the collapsed compact bar; launch only via ⌘1–⌘5 or by typing.
-        guard !isCollapsed else { return }
         switch vm.mode {
         case .launcher:
             if let task = selectedBackgroundTask {
@@ -1524,70 +1466,5 @@ struct EmptyResults: View {
             Text(text).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-/// A slot in the compact bar's favorites strip: a launchable app, or the "…" overflow that expands the window.
-enum CompactFavoriteSlot {
-    case app(AppEntry)
-    case more
-
-    // Stable identity so a slot keeps its icon tied to its app, not its position, when favorites reorder.
-    var id: String {
-        switch self {
-        case .app(let app): return app.id
-        case .more: return "__spotter.more__"
-        }
-    }
-}
-
-/// The compact bar's favorites strip — up to 5 icon buttons, ⌘1–⌘5 mirrored in each tooltip.
-private struct CompactFavoritesRow: View {
-    let slots: [CompactFavoriteSlot]
-    let onLaunch: (AppEntry) -> Void
-    let onOverflow: () -> Void
-
-    var body: some View {
-        HStack(spacing: Theme.Spacing.xs) {
-            ForEach(Array(slots.enumerated()), id: \.element.id) { index, slot in
-                switch slot {
-                case .app(let app):
-                    CompactFavoriteButton(help: "\(app.name)  ⌘\(index + 1)") {
-                        onLaunch(app)
-                    } content: {
-                        AppIconView(app: app)
-                            .frame(width: Theme.Size.rowIcon, height: Theme.Size.rowIcon)
-                    }
-                case .more:
-                    CompactFavoriteButton(help: "Show all  ⌘\(index + 1)", action: onOverflow) {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 10))
-                            .foregroundStyle(Theme.Colors.textSecondary)
-                            .frame(width: Theme.Size.rowIcon, height: Theme.Size.rowIcon)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(Theme.Colors.controlSurface)
-                                    .padding(Theme.Spacing.xxs)
-                            )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// A single compact favorite icon: bare icon, native tooltip, click action — no hover chrome, kept tight so the strip reads as one cluster.
-private struct CompactFavoriteButton<Content: View>: View {
-    let help: String
-    let action: () -> Void
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        Button(action: action) {
-            content
-                .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .help(help)
     }
 }

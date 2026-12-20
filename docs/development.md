@@ -235,9 +235,11 @@ swiftc -swift-version 6 Spotter/Plugins/CalendarSchedule/CalendarScheduleEngine.
     Spotter/Plugins/CalendarSchedule/ScheduleLayout.swift \
     Tools/calendar-schedule-test.swift \
     -o /tmp/calendar-schedule-test && /tmp/calendar-schedule-test # meeting links + calendar geometry
-swiftc -swift-version 6 Spotter/Core/SearchRelevance.swift \
-    Spotter/Plugins/FileSearch/FileSearchTypes.swift Tools/file-search-test.swift \
-    -o /tmp/file-search-test && /tmp/file-search-test             # file search policy
+swiftc -swift-version 6 Spotter/Plugins/FileSearch/FileSearchTypes.swift \
+    Spotter/Plugins/FileSearch/FileIndexCrawler.swift \
+    Spotter/Plugins/FileSearch/FileIndexSnapshot.swift \
+    Spotter/Plugins/FileSearch/FileIndex.swift Tools/file-search-test.swift \
+    -o /tmp/file-search-test && /tmp/file-search-test             # file index crawl/snapshot/search
 swiftc Spotter/Plugins/EmojiSymbols/EmojiCatalog.swift \
     Spotter/Plugins/EmojiSymbols/EmojiGridGeometry.swift \
     Spotter/Plugins/EmojiSymbols/EmojiData.generated.swift Tools/emoji-test.swift \
@@ -270,6 +272,10 @@ swiftc -swift-version 6 \
     Spotter/Plugins/Translate/TranslateResults.swift \
     Tools/translate-test.swift \
     -o /tmp/translate-test && /tmp/translate-test
+# Real on-device translator; the live translation skips when no Apple language pair is installed.
+swiftc -swift-version 6 Spotter/Plugins/Translate/TranslateTypes.swift \
+    Spotter/Plugins/Translate/AppleTranslator.swift Tools/apple-translate-test.swift \
+    -o /tmp/apple-translate-test && /tmp/apple-translate-test
 swiftc -swift-version 6 Spotter/Plugins/Note/NoteEngine.swift Spotter/Plugins/Note/NoteStore.swift \
     Spotter/Plugins/Note/NoteSyncDocument.swift Spotter/Plugins/Note/NoteFolderDocument.swift \
     Spotter/Plugins/Note/NoteFolderIO.swift Spotter/Plugins/Note/NoteSwipeNavigation.swift \

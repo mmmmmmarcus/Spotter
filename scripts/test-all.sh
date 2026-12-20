@@ -35,6 +35,7 @@ TESTS=(
     selection-tools
     selected-text-capture
     translate
+    apple-translate
     translation-alignment
     note
     note-editor
@@ -190,8 +191,10 @@ run_harness() {
                 Tools/clipboard-test.swift -o "$output" && "$output"
             ;;
         file-search)
-            swiftc -swift-version 6 Spotter/Core/SearchRelevance.swift \
-                Spotter/Plugins/FileSearch/FileSearchTypes.swift Tools/file-search-test.swift \
+            swiftc -swift-version 6 Spotter/Plugins/FileSearch/FileSearchTypes.swift \
+                Spotter/Plugins/FileSearch/FileIndexCrawler.swift \
+                Spotter/Plugins/FileSearch/FileIndexSnapshot.swift \
+                Spotter/Plugins/FileSearch/FileIndex.swift Tools/file-search-test.swift \
                 -o "$output" && "$output"
             ;;
         scopes)
@@ -251,6 +254,11 @@ run_harness() {
                 Spotter/Plugins/Translate/TranslationAlignmentClient.swift Tools/translation-alignment-test.swift \
                 -o "$output" && "$output"
             ;;
+        apple-translate)
+            swiftc -swift-version 6 Spotter/Plugins/Translate/TranslateTypes.swift \
+                Spotter/Plugins/Translate/AppleTranslator.swift \
+                Tools/apple-translate-test.swift -o "$output" && "$output"
+            ;;
         translate)
             swiftc -swift-version 6 Spotter/Plugins/Infrastructure/PluginTypes.swift \
                 Spotter/Plugins/Translate/TranslateTypes.swift \
@@ -263,12 +271,14 @@ run_harness() {
                 Spotter/Plugins/Note/NoteFolderDocument.swift \
                 Spotter/Plugins/Note/NoteFolderIO.swift \
                 Spotter/Plugins/Note/NoteSwipeNavigation.swift \
+                Spotter/Plugins/Note/NotePaperRules.swift \
                 Tools/note-test.swift -o "$output" && "$output"
             ;;
         note-editor)
             swiftc -swift-version 6 Spotter/Core/Theme.swift Spotter/Core/LocalTextPasteTarget.swift \
                 Spotter/Plugins/Note/NoteEngine.swift Spotter/Plugins/Note/NoteMarkdownEditor.swift \
-                Spotter/Plugins/Note/NoteSwipeNavigation.swift Spotter/Core/Calculator/*.swift \
+                Spotter/Plugins/Note/NoteSwipeNavigation.swift Spotter/Plugins/Note/NotePaperRules.swift \
+                Spotter/Core/Calculator/*.swift \
                 Spotter/Plugins/CurrencyConversion/CalcCurrency.swift \
                 Spotter/Plugins/CurrencyConversion/CurrencyData.generated.swift \
                 Tools/note-editor-test.swift -o "$output" && "$output"

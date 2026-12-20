@@ -1,7 +1,7 @@
-// Standalone test for the launcher matcher. Compiles the real Tinycast/Core/SearchRelevance.swift —
+// Standalone test for the launcher matcher. Compiles the real Spotter/Core/SearchRelevance.swift —
 // there is no copy of the scorer here, so a scoring change is caught rather than mirrored by hand.
 //
-//   swiftc -swift-version 6 Tinycast/Core/SearchRelevance.swift Tools/fuzz-test.swift \
+//   swiftc -swift-version 6 Spotter/Core/SearchRelevance.swift Tools/fuzz-test.swift \
 //       -o /tmp/fuzz-test && /tmp/fuzz-test
 
 import Foundation
@@ -113,6 +113,9 @@ struct FuzzTest {
         identifierFields()
         edgeCases()
         propertyLoop()
+        romanizedReadings()
+        romanizedRanking()
+        readingBenchmark()
 
         print(failures == 0 ? "\nALL PASSED" : "\n\(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
@@ -518,5 +521,189 @@ struct FuzzTest {
             if let executable, let bundleID, executable >= bundleID { inversions += 1 }
         }
         check("the same text always scores lower in a weaker field", inversions == 0, "\(inversions) inversions")
+    }
+
+    // MARK: - Romanized readings (Han, kana, Hangul)
+
+    /// Mirrors an `AppEntry` whose name carries a `SearchReading`, as `AppIndex` builds it once per scan.
+    static func readingFields(_ name: String, userAlias: String? = nil) -> SearchFields {
+        SearchFields(
+            names: [name], userAlias: userAlias,
+            nameReadings: SearchReading(name).map { [$0] } ?? [],
+            userAliasReading: userAlias.flatMap(SearchReading.init))
+    }
+
+    static let cjkApps = [
+        "微信", "企业微信", "QQ音乐", "网易云音乐", "腾讯QQ", "高德地图", "淘宝桌面版", "绿色浏览器", "系統設定",
+        "长城宽带", "メモ帳", "カカオトーク", "카카오톡", "Weibo", "Weixin Helper", "Wei Xin Notes", "Music",
+        "Safari", "Notes",
+    ]
+
+    static func cjkRank(_ query: String) -> [String] {
+        let prepared = FuzzyMatch.Query(query, romanized: true)
+        return cjkApps.compactMap { name -> (String, Int)? in
+            SearchRelevance.score(query: prepared, fields: readingFields(name)).map { (name, $0) }
+        }
+        .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }
+        .map(\.0)
+    }
+
+    static func cjkScore(_ query: String, _ name: String) -> Int? {
+        SearchRelevance.score(query: query, fields: readingFields(name))
+    }
+
+    static func romanizedReadings() {
+        print("\n# romanized readings")
+
+        func reads(_ name: String, _ spaced: [String], initials: String?) {
+            let reading = SearchReading(name)
+            check(
+                "\(name) reads as \(spaced) / \(initials ?? "no initials")",
+                reading?.spaced == spaced && reading?.initials == initials
+                    && reading?.compact == spaced.map { $0.replacingOccurrences(of: " ", with: "") },
+                "got \(String(describing: reading))")
+        }
+        reads("微信", ["wei xin"], initials: "wx")
+        reads("QQ音乐", ["qq yin yue"], initials: "qqyy")
+        reads("网易云音乐", ["wang yi yun yin yue"], initials: "wyyyy")
+        reads("腾讯QQ", ["teng xun qq"], initials: "txqq")
+        reads("企业微信 Pro", ["qi ye wei xin pro"], initials: "qywxpro")
+        // Polyphones are read by word, not character: ICU alone says `zhang cheng` and `yin le`.
+        reads("长城", ["chang cheng"], initials: "cc")
+        reads("音樂", ["yin yue"], initials: "yy")
+        reads("系統設定", ["xi tong she ding"], initials: "xtsd")
+        reads("方案", ["fang an"], initials: "fa")
+        reads("绿色", ["lv se", "lu se"], initials: "ls")
+        reads("360安全卫士", ["360 an quan wei shi"], initials: "360aqws")
+        // Kanji in a kana title take their Japanese reading; kana and Hangul mint no initials.
+        reads("メモ帳", ["memo chou"], initials: nil)
+        reads("카카오톡", ["kakaotog"], initials: nil)
+        reads("네이버 지도", ["neibeo jido"], initials: nil)
+
+        for latin in ["Safari", "Café Noir", "Adobe — Creative Cloud", "Ελληνικά", "Телеграм", "🙂", "", "\u{200E}"] {
+            check("\(latin.debugDescription) has no reading", SearchReading(latin) == nil)
+        }
+        var cache = SearchReading.Cache()
+        check("the cache reads a name", cache.reading(for: "微信") == SearchReading("微信"))
+        check("the cache remembers a Latin name has no reading", cache.reading(for: "Safari") == nil)
+        let carried = SearchReading.Cache(reusing: cache)
+        var next = carried
+        check("a carried cache returns the same reading", next.reading(for: "微信") == SearchReading("微信"))
+
+        check("a mixed query is read", SearchReading.isMixedScript("wei信"))
+        check("a pure Han query is not read at query time", !SearchReading.isMixedScript("微信"))
+        check("a Latin query is not read at query time", !SearchReading.isMixedScript("weixin"))
+    }
+
+    static func romanizedRanking() {
+        print("\n# romanized ranking")
+
+        for query in ["weixin", "wei xin", "wx", "WX", "Weixin", "wei", "weix", "xin", "微信", "wei信"] {
+            check("'\(query)' finds 微信", cjkRank(query).contains("微信"), "got \(cjkRank(query))")
+        }
+        check("'weixin' ranks 微信 first", cjkRank("weixin").first == "微信", "got \(cjkRank("weixin"))")
+        check("'wx' ranks 微信 first", cjkRank("wx").first == "微信", "got \(cjkRank("wx"))")
+        check("'wei信' ranks 微信 first", cjkRank("wei信").first == "微信", "got \(cjkRank("wei信"))")
+        check("'qywx' finds 企业微信", cjkRank("qywx").first == "企业微信", "got \(cjkRank("qywx"))")
+
+        check("'qqyy' finds QQ音乐", cjkRank("qqyy").first == "QQ音乐", "got \(cjkRank("qqyy"))")
+        check("'qq yinyue' finds QQ音乐", cjkRank("qq yinyue").first == "QQ音乐", "got \(cjkRank("qq yinyue"))")
+        check("'yinyue' finds both music apps", Set(cjkRank("yinyue")).isSuperset(of: ["QQ音乐", "网易云音乐"]))
+        check("'wyyyy' finds 网易云音乐", cjkRank("wyyyy").first == "网易云音乐", "got \(cjkRank("wyyyy"))")
+        check("'wangyiyun' finds 网易云音乐", cjkRank("wangyiyun").first == "网易云音乐")
+        check("'wang yiyun' finds 网易云音乐", cjkRank("wang yiyun").first == "网易云音乐")
+        check("'qq' ranks both QQ apps", Set(cjkRank("qq").prefix(2)) == ["QQ音乐", "腾讯QQ"], "got \(cjkRank("qq"))")
+        check("'tengxun' finds 腾讯QQ", cjkRank("tengxun").first == "腾讯QQ")
+        check("'gaode' finds 高德地图", cjkRank("gaode").first == "高德地图")
+        check("'gddt' finds 高德地图", cjkRank("gddt").first == "高德地图")
+        check("'changcheng' finds 长城宽带", cjkRank("changcheng").first == "长城宽带")
+        check("'xitong' finds traditional 系統設定", cjkRank("xitong").first == "系統設定")
+        check("'lvse' finds 绿色浏览器", cjkRank("lvse").first == "绿色浏览器")
+        check("'luse' finds 绿色浏览器", cjkRank("luse").first == "绿色浏览器")
+        check("'lsllq' finds 绿色浏览器", cjkRank("lsllq").first == "绿色浏览器")
+        check("'memo' finds メモ帳", cjkRank("memo").first == "メモ帳", "got \(cjkRank("memo"))")
+        check("'kakao' finds both Kakao apps", Set(cjkRank("kakao").prefix(2)) == ["カカオトーク", "카카오톡"])
+
+        // Negative cases: a reading is literal-only, and initials anchor at the start.
+        check("'wxn' matches no reading", !cjkRank("wxn").contains("微信"), "got \(cjkRank("wxn"))")
+        check("'yy' does not reach 网易云音乐 through its initials' middle", !cjkRank("yy").contains("网易云音乐"))
+        check("'zzz' matches nothing", cjkRank("zzz").isEmpty)
+        check("'safari' never reaches a Han name", cjkRank("safari") == ["Safari"], "got \(cjkRank("safari"))")
+        check("'notes' finds only Notes-named apps", !cjkRank("notes").contains { $0.unicodeScalars.contains { !$0.isASCII } })
+        check("a pure Han query never reads a homophone", cjkScore("威信", "微信") == nil)
+        check("a romanized query without a reading field matches nothing new", SearchRelevance.score(query: "weixin", fields: SearchFields(names: ["微信"])) == nil)
+
+        // A direct hit outranks a reading hit of the same strength.
+        check("'wei' ranks Weibo above 微信", above(cjkRank("wei"), "Weibo", "微信"), "got \(cjkRank("wei"))")
+        check("'wei' ranks Wei Xin Notes above 微信", above(cjkRank("wei"), "Wei Xin Notes", "微信"), "got \(cjkRank("wei"))")
+        check("'wei xin' ranks Wei Xin Notes (prefix) above 微信 (exact reading)",
+            cjkScore("wei xin", "微信")! < SearchRelevance.bandStride * 7
+                && FuzzyMatch.match(FuzzyMatch.Query("wei xin"), reading: SearchReading("微信")!)!.tier == .exact)
+        check("an exact reading still outranks a direct prefix", above(cjkRank("weixin"), "微信", "Weixin Helper"), "got \(cjkRank("weixin"))")
+        check("微信 typed exactly scores the direct maximum",
+            cjkScore("微信", "微信") == 6 * SearchRelevance.bandStride + FuzzyMatch.maximumScore)
+        check("an exact reading scores the penalty below the direct maximum",
+            cjkScore("weixin", "微信") == 6 * SearchRelevance.bandStride + FuzzyMatch.maximumScore - FuzzyMatch.readingPenalty)
+        check("a reading hit stays in the name's literal band",
+            cjkScore("xin", "微信")! / SearchRelevance.bandStride == 6)
+        check("the reading penalty cannot cross a tier with the learned boost",
+            FuzzyMatch.readingPenalty + LauncherRankingBoostCap < 10_000)
+        check("music finds Music, not 音乐 apps", cjkRank("music") == ["Music"], "got \(cjkRank("music"))")
+
+        let aliased = readingFields("Ghostty", userAlias: "终端")
+        check("a Han alias is read too", SearchRelevance.score(query: "zhongduan", fields: aliased)! >= 7 * SearchRelevance.bandStride)
+        check("a reading of the alias outranks a direct name hit",
+            SearchRelevance.score(query: "zd", fields: aliased)! > SearchRelevance.score(query: "zd", fields: readingFields("ZDoom"))!)
+
+        // Every reading score sits inside its band, and the corpus stays deterministic.
+        var violations = 0
+        for name in cjkApps {
+            for query in ["w", "wx", "weixin", "q", "qq", "yin", "y", "x", "memo", "k", "微", "wei信", "lu", "lv"] {
+                guard let score = cjkScore(query, name) else { continue }
+                let offset = score % SearchRelevance.bandStride
+                if offset < 0 || offset > FuzzyMatch.maximumScore
+                    || (score + LauncherRankingBoostCap) / SearchRelevance.bandStride != score / SearchRelevance.bandStride
+                {
+                    violations += 1
+                }
+            }
+        }
+        check("reading scores always sit inside their band", violations == 0, "\(violations) violations")
+    }
+
+    /// Readings are built once per entry; a keystroke only compares strings, so a Han-heavy index must rank as fast as a Latin one.
+    static func readingBenchmark() {
+        print("\n# reading benchmark")
+
+        let syllables = Array("微信网易云音乐腾讯高德地图淘宝桌面版绿色浏览器系统设置长城宽带支付宝钉钉飞书百度网盘")
+        let hanNames = (0..<3_000).map { index in
+            String((0..<(2 + index % 4)).map { syllables[(index * 7 + $0 * 3) % syllables.count] }) + "\(index)"
+        }
+        let latinNames = (0..<3_000).map { "Application Number \($0)" }
+
+        let clock = ContinuousClock()
+        var hanFields: [SearchFields] = []
+        let build = clock.measure { hanFields = hanNames.map { readingFields($0) } }
+        let latinFields = latinNames.map { readingFields($0) }
+        let queries = ["w", "wx", "weixin", "wang yi", "app", "number 12", "zz", "wei信", "微信"]
+
+        func rankAll(_ fields: [SearchFields]) -> Duration {
+            clock.measure {
+                for query in queries {
+                    let prepared = FuzzyMatch.Query(query, romanized: true)
+                    var hits = 0
+                    for field in fields where SearchRelevance.score(query: prepared, fields: field) != nil { hits += 1 }
+                    precondition(hits >= 0)
+                }
+            }
+        }
+        _ = rankAll(hanFields)
+        let han = rankAll(hanFields) / queries.count
+        let latin = rankAll(latinFields) / queries.count
+        print("      build 3000 Han readings: \(build)  (\(build / 3_000) each)")
+        print("      rank 3000 Han names per keystroke: \(han)")
+        print("      rank 3000 Latin names per keystroke: \(latin)")
+        check("3000 readings build in under 3 s", build < .seconds(3), "\(build)")
+        check("a keystroke over Han names costs at most 4x one over Latin names", han < latin * 4, "\(han) vs \(latin)")
     }
 }

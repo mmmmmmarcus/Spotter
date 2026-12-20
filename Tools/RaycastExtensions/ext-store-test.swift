@@ -23,11 +23,11 @@ struct ExtensionStoreTests {
     }
 
     static func paletteInstallation() {
-        func snapshot(_ query: String = "", enabled: Bool = true, busy: Bool = false) -> PluginPaletteSnapshot {
-            RaycastStorePresentation.snapshot(query: query, enabled: enabled, busy: busy,
+        func snapshot(_ query: String = "", busy: Bool = false) -> PluginPaletteSnapshot {
+            RaycastStorePresentation.snapshot(query: query, busy: busy,
                 searching: false, status: nil, results: [], installedNames: [])
         }
-        check("disabled store offers consent instead of installs", snapshot(enabled: false).items.map(\.id) == ["enable"])
+        check("store never asks to enable extensions", !snapshot().items.contains { $0.id == "enable" })
         check("empty store preserves local import", snapshot().items.contains { $0.id == "local" })
         check("empty store preserves Raycast import", snapshot().items.contains { $0.id == "raycast" })
         check("GitHub URL becomes an install row", snapshot("https://github.com/raycast/extensions/tree/main/extensions/slack").items.map(\.id) == ["source"])
@@ -36,11 +36,11 @@ struct ExtensionStoreTests {
         let listing = ExtensionListing(id: "local", name: "fixture", title: "Fixture", summary: "Test",
             author: "Author", lightIconURL: nil, darkIconURL: nil, commandCount: 1, downloadCount: nil,
             downloadURL: URL(string: "https://example.com/extension.zip")!, commitSHA: nil)
-        let installed = RaycastStorePresentation.snapshot(query: "fixture", enabled: true, busy: false,
+        let installed = RaycastStorePresentation.snapshot(query: "fixture", busy: false,
             searching: false, status: nil, results: [listing], installedNames: ["fixture"])
         check("store IDs cannot collide with import actions", installed.items.first?.id == "listing:local")
         check("installed search result offers reinstall", installed.items.first?.primaryActionTitle == "Reinstall")
-        let failure = RaycastStorePresentation.snapshot(query: "fixture", enabled: true, busy: false,
+        let failure = RaycastStorePresentation.snapshot(query: "fixture", busy: false,
             searching: false, status: "Offline", results: [], installedNames: [])
         check("search failures remain visible without rows", failure.emptyMessage == "Offline")
     }

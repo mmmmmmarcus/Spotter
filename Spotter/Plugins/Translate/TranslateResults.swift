@@ -3,21 +3,29 @@ import Foundation
 enum TranslateResults {
     static func snapshot(
         screen: TranslateScreen, state: TranslateState, query: String = "",
-        targets: [TranslationLanguage] = [], hasAPIKey: Bool = false
+        targets: [TranslationLanguage] = [], provider: TranslationProvider = .google,
+        hasAPIKey: Bool = false
     ) -> PluginPaletteSnapshot {
         switch screen {
         case .selection:
-            return selectionSnapshot(state: state, query: query)
+            return selectionSnapshot(state: state, query: query, provider: provider)
         case .compose:
             return composeSnapshot(
-                state: state, query: query, targets: targets, hasAPIKey: hasAPIKey)
+                state: state, query: query, targets: targets, provider: provider,
+                hasAPIKey: hasAPIKey)
         }
     }
 
+    /// Failed rows open Translate settings, where a missing Apple language can be downloaded.
+    static func isFailedRow(_ id: String, in state: TranslateState) -> Bool {
+        guard case .translated(let result) = state else { return false }
+        return result.rows.contains { $0.code == id && $0.failure != nil }
+    }
+
     /// The result of Translate Selected Text: the query filters rows rather than feeding them.
-    private static func selectionSnapshot(state: TranslateState, query: String)
-        -> PluginPaletteSnapshot
-    {
+    private static func selectionSnapshot(
+        state: TranslateState, query: String, provider: TranslationProvider
+    ) -> PluginPaletteSnapshot {
         switch state {
         case .idle:
             return PluginPaletteSnapshot(
@@ -28,7 +36,7 @@ enum TranslateResults {
                 sectionTitle: "Translation",
                 items: targets.map(pendingItem) + [originalItem(original, subtitle: "Original")],
                 isLoading: true,
-                loadingMessage: "Translating with Google Cloud…",
+                loadingMessage: provider.loadingMessage,
                 emptyMessage: "Translating…")
         case .translated(let translation):
             let source = TranslationLanguages.name(for: translation.sourceLanguage)
@@ -56,9 +64,10 @@ enum TranslateResults {
     /// never a filter. Rows appear on their own once typing pauses; the only row the user can
     /// activate into a request is the retry a failure leaves behind.
     private static func composeSnapshot(
-        state: TranslateState, query: String, targets: [TranslationLanguage], hasAPIKey: Bool
+        state: TranslateState, query: String, targets: [TranslationLanguage],
+        provider: TranslationProvider, hasAPIKey: Bool
     ) -> PluginPaletteSnapshot {
-        guard hasAPIKey else {
+        guard provider.isReady(hasGoogleKey: hasAPIKey) else {
             return blocked(GoogleTranslationError.missingAPIKey.localizedDescription)
         }
         guard !targets.isEmpty else {
@@ -86,7 +95,7 @@ enum TranslateResults {
         case .loading(_, let pending):
             return PluginPaletteSnapshot(
                 sectionTitle: "Translate", items: pending.map(pendingItem), isLoading: true,
-                loadingMessage: "Translating with Google Cloud…", emptyMessage: "Translating…")
+                loadingMessage: provider.loadingMessage, emptyMessage: "Translating…")
         case .translated(let translation):
             return PluginPaletteSnapshot(
                 sectionTitle: "Translation", items: translation.rows.map(translatedItem),
@@ -120,7 +129,14 @@ enum TranslateResults {
     }
 
     private static func translatedItem(_ row: TranslationRow) -> PluginPaletteItem {
-        item(id: row.code, text: row.text, subtitle: row.name, icon: "character.book.closed")
+        guard let failure = row.failure else {
+            return item(
+                id: row.code, text: row.text, subtitle: row.name, icon: "character.book.closed")
+        }
+        return PluginPaletteItem(
+            id: row.code, title: failure, subtitle: row.name,
+            icon: .symbol("exclamationmark.triangle"), titleLineLimit: nil, subtitleLineLimit: 1,
+            primaryActionTitle: "Open Translate Settings")
     }
 
     private static func originalItem(_ text: String, subtitle: String) -> PluginPaletteItem {

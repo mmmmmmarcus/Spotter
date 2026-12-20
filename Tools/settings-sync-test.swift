@@ -133,11 +133,8 @@ struct SettingsSyncTests {
             hyperKeyQuickPress: "escape",
             hyperKeyReplacesGlyph: true,
             emojiSkinTone: "medium",
-            showInMenuBar: false,
             showInDock: true,
             popToRootSeconds: 15,
-            compactMode: true,
-            showFavoritesInCompactMode: false,
             searchScopes: ["/Applications"],
             openOnCursorScreen: false,
             launcherSectionOrder: ["favorites", "apps"],
@@ -156,6 +153,7 @@ struct SettingsSyncTests {
             googleTranslationAPIKey: "google-test-key",
             googleTranslationEnabled: true,
             googleTranslationTargets: ["ja", "fr", "de"],
+            translationProvider: "apple",
             updateAutoCheckEnabled: true,
             currencyRatesEnabled: true,
             dashboardWidgets: SettingsBackupData.DashboardWidgets(
@@ -180,9 +178,9 @@ struct SettingsSyncTests {
             windowManagement: SettingsBackupPluginPrefs.WindowManagement(
                 gap: 8, cycleOnRepeat: true),
             note: SettingsBackupPluginPrefs.Note(
-                windowTransparency: 0.25, autoWindowSizing: false),
+                windowTransparency: 0.25, autoWindowSizing: false, backgroundStyle: "linedPaper"),
             raycastExtensions: SettingsBackupPluginPrefs.RaycastExtensions(
-                showInLauncher: false, packageManager: "pnpm",
+                packageManager: "pnpm",
                 appearances: ["github": SettingsBackupPluginPrefs.RaycastExtensions.Appearance(
                     symbol: "chevron.left.forwardslash.chevron.right", tint: "indigo")]),
             dashboardWidgets: SettingsBackupData.DashboardWidgets(
@@ -236,9 +234,9 @@ struct SettingsSyncTests {
             encode(decodedPrefs) == encode(prefs),
             "a plugin preference did not survive encode → decode")
         precondition(decodedPrefs.note?.windowTransparency == 0.25)
+        precondition(decodedPrefs.note?.backgroundStyle == "linedPaper")
         precondition(decodedSettings.clipboardTextSearch == true)
         let raycast = decodedPrefs.raycastExtensions
-        precondition(raycast?.showInLauncher == false)
         precondition(raycast?.packageManager == "pnpm")
         precondition(raycast?.appearances?["github"]?.tint == "indigo")
         precondition(raycast?.appearances?["github"]?.symbol == "chevron.left.forwardslash.chevron.right")
@@ -250,12 +248,13 @@ struct SettingsSyncTests {
         precondition(decoded.openRouterAPIKey == "sk-or-test-key")
         precondition(decoded.googleTranslationAPIKey == "google-test-key")
         precondition(decoded.googleTranslationTargets == ["ja", "fr", "de"])
+        precondition(decoded.translationProvider == "apple", "the translation provider must round-trip")
     }
 
     /// A v3 file written before a field existed must decode, and that field must read as "unset" —
     /// which is what makes the apply path leave this Mac's own value alone rather than resetting it.
     private static func testOlderFileLeavesNewFieldsUnset() {
-        let newFields = ["currencyRatesEnabled", "settingsSyncMigrations", "openRouterChatEffort", "openRouterWebSearch", "clipboardTextSearch"]
+        let newFields = ["currencyRatesEnabled", "settingsSyncMigrations", "openRouterChatEffort", "openRouterWebSearch", "clipboardTextSearch", "translationProvider"]
         var object = jsonObject(encode(populatedSettings()))
         for field in newFields {
             precondition(object[field] != nil, "\(field) is missing from the fixture")
@@ -267,6 +266,7 @@ struct SettingsSyncTests {
         precondition(decoded.settingsSyncMigrations == nil)
         precondition(decoded.openRouterWebSearch == nil, "old snapshots must leave the receiving Mac's search setting intact")
         precondition(decoded.clipboardTextSearch == nil, "old snapshots must leave the receiving Mac's text indexing alone")
+        precondition(decoded.translationProvider == nil, "old snapshots must leave the receiving Mac's translation provider intact")
         precondition(decoded.chatChoice == AIModelChoice(model: "vendor/fast"),
             "a Jev-era snapshot's Everyday tier is its chat model")
         // Everything the older file did carry is still there.
@@ -281,10 +281,15 @@ struct SettingsSyncTests {
             from: try! JSONSerialization.data(withJSONObject: prefs))
         precondition(olderPrefs.raycastExtensions == nil, "old snapshots must leave Raycast preferences alone")
         precondition(olderPrefs.note?.windowTransparency == 0.25)
+        let preBackground = try! decode(SettingsBackupPluginPrefs.self,
+            from: Data(#"{"note":{"windowTransparency":0.45}}"#.utf8))
+        precondition(preBackground.note?.windowTransparency == 0.45)
+        precondition(preBackground.note?.backgroundStyle == nil,
+            "a snapshot without a Note background leaves the local choice alone")
         let partial = try! decode(SettingsBackupPluginPrefs.self,
             from: Data(#"{"raycastExtensions":{"packageManager":"bun"}}"#.utf8))
         precondition(partial.raycastExtensions?.packageManager == "bun")
-        precondition(partial.raycastExtensions?.showInLauncher == nil && partial.raycastExtensions?.appearances == nil,
+        precondition(partial.raycastExtensions?.appearances == nil,
             "a missing Raycast field leaves that local value alone")
         let futureTint = try! decode(SettingsBackupPluginPrefs.self,
             from: Data(#"{"raycastExtensions":{"appearances":{"x":{"symbol":"star","tint":"ultraviolet"}}}}"#.utf8))
