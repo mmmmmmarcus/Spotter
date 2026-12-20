@@ -68,7 +68,7 @@ struct NoteMarker: View {
     }
 }
 
-/// The top bar's menu: the open Note's colour and deletion, and the ways into Search and Sync.
+/// The top bar's menu: the open Note's colour and deletion, the page background, and the ways into Search and Sync.
 struct NoteBarMenu: View {
     @ObservedObject var store: NoteStore
     @ObservedObject var sync: NoteFolderSyncManager
@@ -95,6 +95,16 @@ struct NoteBarMenu: View {
                 }
                 .pickerStyle(.menu)
             }
+            // Global, as on the Mac: every Note shares the one page style.
+            Picker(
+                "Background", systemImage: "doc.plaintext",
+                selection: Binding(get: { store.backgroundStyle }, set: { store.setBackgroundStyle($0) })
+            ) {
+                ForEach(NoteBackgroundStyle.allCases, id: \.self) { style in
+                    Text(style.title).tag(style)
+                }
+            }
+            .pickerStyle(.menu)
             Section {
                 Button("Search Notes", systemImage: "magnifyingglass", action: showSearch)
                 Button(action: showSync) {

@@ -142,8 +142,9 @@ Never break these without an explicit task to do so.
   the three that exist — never as a second code path. The Mac-only
   `Plugins/Note/NoteSwipeNavigation.swift` stays Foundation-only and pure for `Tools/note-test.swift` too, its
   caller translating the scroll event to plain numbers, and `Plugins/Note/NotePaperRules.swift` (Lined Paper rule math)
-  stays Foundation + CoreGraphics and pure for the same harness. `SpotterNotes/NoteInputRules.swift` stays
-  Foundation-only and pure for `Tools/note-ios-test.swift`,
+  stays Foundation + CoreGraphics and pure for the same harness; it is compiled into the iOS target as well, so it
+  imports no AppKit, UIKit or SwiftUI either. `SpotterNotes/NoteInputRules.swift` and
+  `SpotterNotes/NoteSwitchMotion.swift` stay Foundation-only and pure for `Tools/note-ios-test.swift`,
   `Plugins/Quicklinks/QuicklinkTypes.swift` stays Foundation-only and pure while
   `Plugins/Quicklinks/QuicklinkStore.swift` stays Foundation + Combine for
   `Tools/quicklink-test.swift`, `Plugins/AIChat/AIChatTypes.swift`,

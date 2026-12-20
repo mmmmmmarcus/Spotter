@@ -109,6 +109,7 @@ not opt back in without moving the gesture elsewhere.
 The new editor content fades in over 160 ms while moving eight points from the navigation side to
 its resting position once. It never moves away and returns; Reduce Motion makes the switch immediate.
 The toolbar stays fixed. A presentation-layer transform leaves layout and the window frame untouched.
+The iOS app plays the same switch on every path ([ios-notes.md](ios-notes.md) → *Navigation*).
 The heading and body share the same native editor fade, with no separate heading overlay or morph.
 Imported legacy Notes promote their old first line to the required H1.
 
@@ -196,6 +197,10 @@ Untinted Lined Paper replaces `panelScrim` with the opaque `notePaperBackground`
 and draws neutral `notePaperTintedRule` rules and a `notePaperTintedMargin(_:)` margin in the tint's
 own accent at 55%, so both read over any wash. Rules and margin stay at full strength at every
 transparency, like the text. All five tokens are pinned in `Tools/theme-test.swift`.
+
+The iOS app draws the same page from the same `NotePaperRules` and `NoteBackgroundStyle`, with its
+own device-local preference and its colours repeated in `NotesTheme.swift`; see
+[ios-notes.md](ios-notes.md) → *Lined Paper*.
 
 The retired `note.auto-window-sizing` preference and corresponding v3 backup field are ignored. They
 remain readable only so older backups decode; new backups omit the field. The Note window is always

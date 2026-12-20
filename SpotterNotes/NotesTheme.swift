@@ -6,6 +6,8 @@ enum NotesTheme {
     enum Spacing {
         static let xs: CGFloat = 4
         static let sm: CGFloat = 6
+        /// How far a switched-to Note travels as it fades in, as on the Mac.
+        static let md: CGFloat = 8
         static let lg: CGFloat = 10
         static let xl: CGFloat = 12
         static let xxl: CGFloat = 20
@@ -31,6 +33,11 @@ enum NotesTheme {
         static let markerDotSelected: CGFloat = 11
         /// A todo box is body-text sized, far under a fingertip; the tap target grows by this much on every side.
         static let checkboxTapSlop: CGFloat = 12
+    }
+
+    enum Animation {
+        /// The Mac's note-switch fade and slide.
+        static let pageSwitch: TimeInterval = 0.16
     }
 
     enum Opacity {
@@ -66,6 +73,25 @@ enum NotesTheme {
             adaptive(
                 dark: darkTint(tint).withAlphaComponent(0.24),
                 light: lightTint(tint).withAlphaComponent(0.16))
+        }
+
+        // Lined Paper's untinted page, rules and margin: the Mac's `notePaper*` sRGB stops, opaque in both appearances.
+        static let paperBackground = adaptive(
+            dark: UIColor(red: 41 / 255, green: 41 / 255, blue: 41 / 255, alpha: 1),
+            light: UIColor(red: 1, green: 1, blue: 1, alpha: 1))
+        static let paperRule = adaptive(
+            dark: UIColor(red: 67 / 255, green: 67 / 255, blue: 67 / 255, alpha: 1),
+            light: UIColor(red: 187 / 255, green: 221 / 255, blue: 248 / 255, alpha: 1))
+        static let paperMargin = adaptive(
+            dark: UIColor(red: 92 / 255, green: 69 / 255, blue: 76 / 255, alpha: 1),
+            light: UIColor(red: 239 / 255, green: 165 / 255, blue: 171 / 255, alpha: 1))
+        /// A tinted Note keeps its wash, so its rules are a neutral hairline that reads over any tint.
+        static let paperTintedRule = adaptive(dark: UIColor(white: 1, alpha: 0.14), light: UIColor(white: 0, alpha: 0.12))
+
+        /// A tinted Note's margin wears its own tint, as paper's red margin wears red.
+        static func paperTintedMargin(_ tint: NoteTint) -> UIColor {
+            adaptive(
+                dark: darkTint(tint).withAlphaComponent(0.55), light: lightTint(tint).withAlphaComponent(0.55))
         }
 
         private static func darkTint(_ tint: NoteTint) -> UIColor {

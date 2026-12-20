@@ -285,7 +285,8 @@ run_harness() {
             ;;
         note-ios)
             swiftc -swift-version 6 Spotter/Plugins/Note/NoteEngine.swift \
-                SpotterNotes/NoteInputRules.swift Spotter/Core/Calculator/*.swift \
+                SpotterNotes/NoteInputRules.swift SpotterNotes/NoteSwitchMotion.swift \
+                Spotter/Core/Calculator/*.swift \
                 Spotter/Plugins/CurrencyConversion/CalcCurrency.swift \
                 Spotter/Plugins/CurrencyConversion/CurrencyData.generated.swift \
                 Tools/note-ios-test.swift -o "$output" && "$output"

@@ -6,6 +6,9 @@ struct NoteTextEditor: UIViewRepresentable {
     @Binding var text: String
     let noteID: UUID
     let tint: NoteTint?
+    var background: NoteBackgroundStyle = .plain
+    /// The store's Note order, which tells a switch which side the next Note comes from.
+    var noteOrder: [UUID] = []
     var focusRequest = 0
     var onNavigate: (NoteNavigationDirection) -> Void = { _ in }
 
@@ -31,6 +34,8 @@ struct NoteTextEditor: UIViewRepresentable {
         private let styler = NoteEditorStyler()
         private var isApplyingEdit = false
         private var isAdjustingSelection = false
+        /// A page turn's direction, held until the switch it causes reaches `update(from:)`.
+        private var pendingNavigation: NoteNavigationDirection?
 
         private static let titlePrefixLength = (NoteEngine.requiredTitlePrefix as NSString).length
 
@@ -43,7 +48,7 @@ struct NoteTextEditor: UIViewRepresentable {
             textView.delegate = self
             textView.commandHandler = { [weak self] in self?.apply($0) ?? false }
             textView.restyleHandler = { [weak self] in self?.restyle() }
-            textView.navigationHandler = { [weak self] in self?.parent.onNavigate($0) }
+            textView.navigationHandler = { [weak self] in self?.navigate($0) }
             textView.inputAccessoryView = NoteAccessoryBar(
                 handler: { [weak self] in _ = self?.apply($0) },
                 dismiss: { [weak textView] in textView?.resignFirstResponder() })
@@ -57,6 +62,7 @@ struct NoteTextEditor: UIViewRepresentable {
                 textView.addGestureRecognizer(swipe)
             }
             applyTint()
+            applyBackground()
             restyle()
             placeCaretInDraft()
         }
@@ -65,9 +71,12 @@ struct NoteTextEditor: UIViewRepresentable {
             let focusRequested = parent.focusRequest != incoming.focusRequest
             let noteChanged = parent.noteID != incoming.noteID
             let tintChanged = parent.tint != incoming.tint
+            let backgroundChanged = parent.background != incoming.background
+            let previous = parent
             parent = incoming
             guard let textView else { return }
             if tintChanged { applyTint() }
+            if tintChanged || backgroundChanged { applyBackground() }
             // A composition's marked text is not in the binding yet; only a switch of Note may discard it.
             if noteChanged || (textView.markedTextRange == nil && textView.text != incoming.text) {
                 let caret = textView.selectedRange.location
@@ -89,6 +98,13 @@ struct NoteTextEditor: UIViewRepresentable {
                 }
                 restyle()
                 if noteChanged { placeCaretInDraft() }
+            }
+            if noteChanged {
+                animateSwitch(
+                    direction: NoteSwitchMotion.direction(
+                        from: previous.noteID, to: incoming.noteID, oldOrder: previous.noteOrder,
+                        newOrder: incoming.noteOrder, navigation: pendingNavigation))
+                pendingNavigation = nil
             }
             if focusRequested { textView.becomeFirstResponder() }
         }
@@ -178,8 +194,34 @@ struct NoteTextEditor: UIViewRepresentable {
 
         /// A page turn, reading as the marker strip does: left for the next Note, right for the previous, the way ⌘] and ⌘[ go.
         @objc private func switchNote(_ recognizer: UISwipeGestureRecognizer) {
-            parent.onNavigate(recognizer.direction == .left ? .next : .previous)
+            navigate(recognizer.direction == .left ? .next : .previous)
         }
+
+        private func navigate(_ direction: NoteNavigationDirection) {
+            // A lone Note turns to itself, and no switch would ever consume the direction.
+            pendingNavigation = parent.noteOrder.count > 1 ? direction : nil
+            parent.onNavigate(direction)
+        }
+
+        /// The Mac's switch: the editor fades in while sliding from the side the Note came from. Presentation-only, so layout, scroll position, caret and keyboard are untouched; a keyed animation replaces the last one, so rapid switches never stack.
+        private func animateSwitch(direction: Int) {
+            guard let layer = textView?.layer else { return }
+            layer.removeAnimation(forKey: Self.switchAnimationKey)
+            guard !UIAccessibility.isReduceMotionEnabled else { return }
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            let slide = CABasicAnimation(keyPath: "transform.translation.x")
+            slide.fromValue = CGFloat(direction) * NotesTheme.Spacing.md
+            slide.toValue = 0
+            let group = CAAnimationGroup()
+            group.animations = [fade, slide]
+            group.duration = NotesTheme.Animation.pageSwitch
+            group.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(group, forKey: Self.switchAnimationKey)
+        }
+
+        private static let switchAnimationKey = "note-switch"
 
         @objc private func toggleCheckbox(_ recognizer: UITapGestureRecognizer) {
             guard let textView, textView.markedTextRange == nil,
@@ -247,11 +289,29 @@ struct NoteTextEditor: UIViewRepresentable {
             isApplyingEdit = false
             textView.typingAttributes = styler.typingAttributes(for: textView.selectedRange)
             textView.showsTitlePlaceholder = NoteEngine.isEmptyDraft(textView.text)
+            textView.setNeedsPaperUpdate()
         }
 
         /// The caret and selection wear the Note's own colour, as its completed todos do.
         private func applyTint() {
             textView?.tintColor = parent.tint.map(NotesTheme.Colors.tintAccent)
+        }
+
+        /// Untinted paper takes its own blue rules and red margin; a tinted Note gets neutral rules and a margin in its tint.
+        private func applyBackground() {
+            let ink: NotePaperInk? =
+                switch parent.background {
+                case .plain: nil
+                case .linedPaper:
+                    if let tint = parent.tint {
+                        NotePaperInk(
+                            rule: NotesTheme.Colors.paperTintedRule,
+                            margin: NotesTheme.Colors.paperTintedMargin(tint))
+                    } else {
+                        NotePaperInk(rule: NotesTheme.Colors.paperRule, margin: NotesTheme.Colors.paperMargin)
+                    }
+                }
+            textView?.setPaperInk(ink)
         }
 
         /// A fresh draft is for typing its title: the caret goes after the marker and the keyboard comes up.
@@ -281,6 +341,15 @@ final class NoteTextView: UITextView {
 
     private let placeholder = UILabel()
     private var wantsFocus = false
+    private let paperView = NotePaperView()
+    private var paperInk: NotePaperInk?
+    /// The content rect the page's rules were last built for; scrolling within it costs nothing.
+    private var paperBand = CGRect.null
+    private var paperNeedsUpdate = false
+
+    private static let baseInset = UIEdgeInsets(
+        top: NotesTheme.Spacing.xl, left: NotesTheme.Spacing.xxl, bottom: NotesTheme.Spacing.xxl,
+        right: NotesTheme.Spacing.xxl)
 
     init() {
         // TextKit 1, built by hand so the layout manager is ours: decorations are drawn behind the text, never inserted into it.
@@ -295,9 +364,7 @@ final class NoteTextView: UITextView {
         backgroundColor = .clear
         alwaysBounceVertical = true
         keyboardDismissMode = .interactive
-        textContainerInset = UIEdgeInsets(
-            top: NotesTheme.Spacing.xl, left: NotesTheme.Spacing.xxl, bottom: NotesTheme.Spacing.xxl,
-            right: NotesTheme.Spacing.xxl)
+        textContainerInset = Self.baseInset
         // The source is Markdown, so nothing may rewrite its punctuation or spacing.
         smartDashesType = .no
         smartQuotesType = .no
@@ -307,6 +374,8 @@ final class NoteTextView: UITextView {
         placeholder.textColor = .placeholderText
         placeholder.isHidden = true
         addSubview(placeholder)
+        paperView.isHidden = true
+        insertSubview(paperView, at: 0)
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: NoteTextView, _) in
             view.restyleHandler?()
             view.setNeedsLayout()
@@ -339,6 +408,55 @@ final class NoteTextView: UITextView {
         placeholder.font = NotesTheme.Fonts.heading(level: 1)
         placeholder.sizeToFit()
         placeholder.frame.origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
+        layoutPaper()
+    }
+
+    override var contentSize: CGSize {
+        didSet { if contentSize != oldValue { setNeedsPaperUpdate() } }
+    }
+
+    /// Lined Paper moves the text right of the margin and spaces its lines; Plain restores the exact insets and spacing. Nothing is written into the text storage.
+    func setPaperInk(_ ink: NotePaperInk?) {
+        guard ink != paperInk else { return }
+        let wasRuled = paperInk != nil
+        paperInk = ink
+        paperView.ink = ink
+        paperView.isHidden = ink == nil
+        let isRuled = ink != nil
+        if wasRuled != isRuled, let layout = layoutManager as? NoteLayoutManager {
+            var inset = Self.baseInset
+            if isRuled { inset.left += NotePaperRules.leadingInset(textInset: inset.left) }
+            textContainerInset = inset
+            layout.paperLineSpacing = isRuled ? NotePaperRules.extraLineSpacing : 0
+            layout.invalidateLayout(
+                forCharacterRange: NSRange(location: 0, length: textStorage.length), actualCharacterRange: nil)
+        }
+        setNeedsPaperUpdate()
+    }
+
+    func setNeedsPaperUpdate() {
+        guard paperInk != nil else { return }
+        paperNeedsUpdate = true
+        setNeedsLayout()
+    }
+
+    /// Rebuilds the rules for a band of one viewport above and below the visible rows, only when the layout changed or the view scrolled out of it.
+    private func layoutPaper() {
+        guard paperInk != nil, let layout = layoutManager as? NoteLayoutManager else { return }
+        let visible = bounds
+        guard paperNeedsUpdate || !paperBand.contains(visible) || paperBand.width != visible.width
+        else { return }
+        paperNeedsUpdate = false
+        if subviews.first !== paperView { sendSubviewToBack(paperView) }
+        let scale = max(traitCollection.displayScale, 1)
+        let band = CGRect(
+            x: visible.minX, y: NotePaperRules.snapped(visible.minY - visible.height, scale: scale),
+            width: visible.width, height: visible.height * 3)
+        let offsets = layout.paperRuleOffsets(
+            in: band, origin: CGPoint(x: textContainerInset.left, y: textContainerInset.top),
+            bodyFont: NotesTheme.Fonts.body)
+        paperView.show(band: band, ruleOffsets: offsets, scale: scale)
+        paperBand = band
     }
 
     override func didMoveToWindow() {

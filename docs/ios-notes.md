@@ -29,6 +29,8 @@ one implementation:
 
 - `Spotter/Plugins/Note/NoteEngine.swift`, `NoteSyncDocument.swift`, `NoteFolderDocument.swift`,
   `NoteStore.swift`, `NoteFolderIO.swift`, `NoteFolderSyncManager.swift`
+- `Spotter/Plugins/Note/NotePaperRules.swift` — Lined Paper's rule arithmetic (Foundation +
+  CoreGraphics), so both editors rule the page by one set of numbers
 - `Spotter/Core/AppLog.swift`, `Spotter/Core/Backup/SettingsSyncFile.swift` (`CoordinatedFileIO`,
   `CoordinatedFileWatcher`)
 - `Spotter/Core/Calculator/` with `CalcCurrency.swift` and `CurrencyData.generated.swift`, so
@@ -43,9 +45,10 @@ All of them compiled for iOS as they were. The only edits are the three seams be
 - `NotesRootView.swift`, `NoteTopBar.swift`, `NoteSearchView.swift`, `SyncViews.swift` — SwiftUI: the
   one screen, its marker strip and options menu, the search sheet, and the sync banner and sheet.
 - `NoteTextEditor.swift`, `NoteEditorStyler.swift`, `NoteLayoutManager.swift`,
-  `NoteAccessoryBar.swift` — the `UITextView` editor.
+  `NotePaperView.swift`, `NoteAccessoryBar.swift` — the `UITextView` editor.
 - `NoteInputRules.swift` — the editor's input rules and accessory commands, Foundation-only and
   pure, composed from `NoteEngine`.
+- `NoteSwitchMotion.swift` — which side a switched-to Note slides in from, Foundation-only and pure.
 - `NotesTheme.swift` — the one place iOS colours, fonts and metrics live.
 - `Info.plist`, `PrivacyInfo.xcprivacy`.
 
@@ -102,13 +105,23 @@ keyboard as it was: up if it was up, down if it was down.
 
 A one-finger swipe across the editor turns the page: left for the next Note, right for the previous,
 in the strip's order and wrapping at either end, through the same `NoteStore.selectAdjacent` as
-⌘] / ⌘[. It leaves the keyboard as it was too, and the Mac's 160 ms switch animation stays absent.
+⌘] / ⌘[. It leaves the keyboard as it was too.
+
+Every switch — swipe, ⌘[ / ⌘], a marker, New Note, a deletion, a search result — plays the Mac's
+page switch: the editor fades in from transparent while sliding 8 points from one side over 0.16 s,
+ease-out. `NoteSwitchMotion.direction` picks the side: a page turn comes from the right for next and
+the left for previous, wrap-around included; any other switch compares the two Notes' places in the
+strip, so a marker further along and the Note after a deleted one come from the right and a new
+Note, which joins at the front, from the left. It is a keyed Core Animation group on the text view's
+layer and changes no model value, so layout, the scroll position, the caret, the first responder
+and the keyboard are untouched, and a rapid switch replaces the running animation rather than
+stacking on it. Reduce Motion skips it.
 The swipes are horizontal recognizers beside the todo box's tap, so a vertical scroll, a long-press
 selection drag and the interactive keyboard dismissal are untouched.
 
 Right of the strip sit **New Note**, which selects the new draft and focuses its title, and the
-**options menu**: Note Color and Delete Note for the open Note, Search Notes, and Sync, whose row
-carries the manager's status line. Delete asks first, and afterwards the store selects the Note that takes the
+**options menu**: Note Color and Delete Note for the open Note, Background (Plain or Lined Paper,
+see *Lined Paper*), Search Notes, and Sync, whose row carries the manager's status line. Delete asks first, and afterwards the store selects the Note that takes the
 deleted one's place — the last one when there is none — or nothing.
 
 Sync that needs the user is not left inside a menu. While no folder is chosen, the folder cannot be
@@ -207,16 +220,43 @@ committed edit has already reached the store by then, so there is nothing to flu
 composition is the one thing a switch discards, and it is committed with publishing stood down so it
 cannot be written into the Note that replaces it.
 
-Mac-only and deliberately absent: the Note window's transparency, tint popover and frame, the
-160 ms switch animation and the Palette paste target. A Note's tint is kept — it syncs in the front
+### Lined Paper
+
+Background is the Mac's global choice, from the same shared `NoteBackgroundStyle` and
+`NoteStore.backgroundStyle`: Plain, the default, or Lined Paper. It persists as
+`note.background-style` in this app's own defaults domain and does not sync with the Mac.
+
+The rules follow the Mac's ([notes.md](notes.md) → *Lined Paper*) through the shared
+`NotePaperRules`: one rule `ruleDepth` below each line fragment's own baseline, then body-pitch
+rows to the bottom of the screen, pixel-snapped and two device pixels wide, and one full-height
+margin line 28 points in with the text's left inset moved to 10 points right of it. While ruled,
+`NoteLayoutManager`'s delegate grows every line fragment (never its used rect) by
+`NotePaperRules.extraLineSpacing`, and `NoteLayoutManager.paperRuleOffsets` measures the rules
+from the real line fragments; Plain restores the exact insets and spacing, and nothing is written
+into the text storage. iOS has no `defaultLineHeight(for:)`, so the continuation's pitch is the
+body font's `lineHeight` and its baseline the font's ascender.
+
+`NotePaperView` draws them: a subview behind the text in the text view's scrolling content, so the
+page scrolls with the text, holding two shape layers built for a band of one screen above and below
+the visible rows. Scrolling inside the band costs nothing; leaving it, an edit's restyle, a content
+size change or a new width rebuilds it.
+
+Untinted Lined Paper fills the whole screen, bars included, with the opaque `paperBackground`
+page (#FFFFFF / #292929) and draws `paperRule` (#BBDDF8 / #434343) rules and a `paperMargin`
+(#EFA5AB / #5C454C) margin. A tinted Note keeps its wash and draws neutral `paperTintedRule` rules
+and a `paperTintedMargin` margin in its tint's accent at 55%. All five repeat the Mac's
+`notePaper*` stops in `NotesTheme.swift`; a change to one side has to be made in both.
+
+Mac-only and deliberately absent: the Note window's transparency, tint popover and frame and the
+Palette paste target. A Note's tint is kept — it syncs in the front
 matter — as a wash behind the whole screen, the caret and selection colour, and its marker's dot.
 
 ## Appearance
 
 The app follows the system appearance. `Core/Theme.swift` imports AppKit and is not compiled here;
 `SpotterNotes/NotesTheme.swift` is this target's only token file, and its tint ramp repeats
-`Theme.Colors.noteTintAccent` / `noteTintWash` stop for stop. A change to the Mac ramp has to be made
-in both.
+`Theme.Colors.noteTintAccent` / `noteTintWash` stop for stop, as its paper tokens repeat the Mac's
+`notePaper*`. A change to the Mac ramp has to be made in both.
 
 The icon is the Mac's: `Spotter/spotter.icon` is added to the target as a single file reference and
 `actool` compiles it, producing opaque 1024 × 1024 renditions for iPhone and iPad.
@@ -269,7 +309,8 @@ scripts/test-all.sh --jobs 4
   for iOS, and a folder with no Trash (the file kept byte for byte, the tombstone in the ledger, the
   rest of the pass written, no second attempt until the file changes, any other error still fatal).
 - `note-ios` (`Tools/note-ios-test.swift`) runs `NoteInputRules` on macOS with the real engine and
-  calculator: every input rule and every accessory command.
+  calculator: every input rule and every accessory command. It also pins `NoteSwitchMotion`: page
+  turns including wrap-around, marker jumps, a new Note, a deletion and an edit's reorder.
 
 Neither opens the app, a simulator or a real iCloud Drive folder. The editor's UIKit layer and the
 SwiftUI screens have no harness.

@@ -190,6 +190,23 @@ struct NoteIOSTests {
                 (old as NSString).replacingCharacters(in: change.range, with: change.replacement))
         }
 
+        // Which side a switched-to Note slides in from: 1 is from the right, as a page turned forward.
+        let (a, b, c, fresh) = (UUID(), UUID(), UUID(), UUID())
+        func slide(_ old: UUID, _ new: UUID, _ oldOrder: [UUID], _ newOrder: [UUID], _ turn: NoteNavigationDirection? = nil) -> Int {
+            NoteSwitchMotion.direction(from: old, to: new, oldOrder: oldOrder, newOrder: newOrder, navigation: turn)
+        }
+        check("next comes in from the right", 1, slide(a, b, [a, b, c], [a, b, c], .next))
+        check("previous comes in from the left", -1, slide(b, a, [a, b, c], [a, b, c], .previous))
+        check("next wrapping to the first Note still comes from the right", 1, slide(c, a, [a, b, c], [a, b, c], .next))
+        check("previous wrapping to the last Note still comes from the left", -1, slide(a, c, [a, b, c], [a, b, c], .previous))
+        check("a marker further along comes from the right", 1, slide(a, c, [a, b, c], [a, b, c]))
+        check("a marker earlier on comes from the left", -1, slide(c, b, [a, b, c], [a, b, c]))
+        check("a new Note at the front comes from the left", -1, slide(b, fresh, [a, b, c], [fresh, a, b, c]))
+        check("the Note after a deleted one comes from the right", 1, slide(b, c, [a, b, c], [a, c]))
+        check("the last Note replacing a deleted last one comes from the left", -1, slide(c, b, [a, b, c], [a, b]))
+        check("an edited Note moved to the front is measured where it now sits", 1, slide(b, c, [a, b, c], [b, a, c]))
+        check("an unknown Note falls back to the right", 1, slide(a, fresh, [a], [a]))
+
         print(failures == 0 ? "\nALL PASSED" : "\n\(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }

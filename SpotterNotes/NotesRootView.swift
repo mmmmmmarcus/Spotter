@@ -20,7 +20,8 @@ struct NotesRootView: View {
                     // One editor serves every Note, so a switch replaces its document in place.
                     NoteTextEditor(
                         text: Binding(get: { note.content }, set: { model.update($0, for: note.id) }),
-                        noteID: note.id, tint: note.tint, focusRequest: store.editorFocusRequest,
+                        noteID: note.id, tint: note.tint, background: store.backgroundStyle,
+                        noteOrder: store.notes.map(\.id), focusRequest: store.editorFocusRequest,
                         onNavigate: { store.selectAdjacent($0) })
                 } else {
                     ContentUnavailableView {
@@ -33,9 +34,11 @@ struct NotesRootView: View {
                 }
             }
             .background {
-                // The open Note's tint washes the whole screen, bars included.
+                // The open Note's tint washes the whole screen, bars included; untinted Lined Paper is an opaque page instead.
                 if let tint = store.selectedNote?.tint {
                     Color(uiColor: NotesTheme.Colors.tintWash(tint)).ignoresSafeArea()
+                } else if store.backgroundStyle == .linedPaper {
+                    Color(uiColor: NotesTheme.Colors.paperBackground).ignoresSafeArea()
                 }
             }
             // A Note's first line is its title, and the strip already says which Note is open.

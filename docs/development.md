@@ -282,12 +282,13 @@ swiftc -swift-version 6 Spotter/Plugins/Note/NoteEngine.swift Spotter/Plugins/No
     Tools/note-test.swift -o /tmp/note-test && /tmp/note-test
 swiftc -swift-version 6 Spotter/Core/Theme.swift Spotter/Core/LocalTextPasteTarget.swift \
     Spotter/Plugins/Note/NoteEngine.swift Spotter/Plugins/Note/NoteMarkdownEditor.swift \
-    Spotter/Plugins/Note/NoteSwipeNavigation.swift Spotter/Core/Calculator/*.swift \
+    Spotter/Plugins/Note/NoteSwipeNavigation.swift Spotter/Plugins/Note/NotePaperRules.swift \
+    Spotter/Core/Calculator/*.swift \
     Spotter/Plugins/CurrencyConversion/CalcCurrency.swift \
     Spotter/Plugins/CurrencyConversion/CurrencyData.generated.swift \
     Tools/note-editor-test.swift -o /tmp/note-editor-test && /tmp/note-editor-test
 swiftc -swift-version 6 Spotter/Plugins/Note/NoteEngine.swift SpotterNotes/NoteInputRules.swift \
-    Spotter/Core/Calculator/*.swift \
+    SpotterNotes/NoteSwitchMotion.swift Spotter/Core/Calculator/*.swift \
     Spotter/Plugins/CurrencyConversion/CalcCurrency.swift \
     Spotter/Plugins/CurrencyConversion/CurrencyData.generated.swift \
     Tools/note-ios-test.swift -o /tmp/note-ios-test && /tmp/note-ios-test # iOS editor input rules
