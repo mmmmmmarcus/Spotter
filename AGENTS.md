@@ -159,7 +159,7 @@ Never break these without an explicit task to do so.
   `Plugins/Uptime/UptimeEngine.swift` stays Foundation-only and pure for `Tools/uptime-test.swift`,
   `Plugins/CalendarSchedule/CalendarScheduleEngine.swift`, `Plugins/CalendarSchedule/ScheduleNotes.swift` and `Plugins/CalendarSchedule/ScheduleLayout.swift` stay Foundation-only and pure (clock,
   calendar and locale injected) for `Tools/calendar-schedule-test.swift`, the
-  `Plugins/Screenshot/ScreenshotWindowPicker.swift`, `ScreenshotGeometry.swift`,
+  `Plugins/Screenshot/ScreenshotWindowPicker.swift`, `ScreenshotElementPicker.swift`, `ScreenshotGeometry.swift`,
   `ScreenshotColorSampler.swift`, `ScreenshotImageProcessor.swift`, `ScreenshotAnnotation.swift` and
   `ScreenshotTextLayout.swift`
   stay pure CoreGraphics/CoreText/ImageIO pixel code for `Tools/screenshot-test.swift`, the

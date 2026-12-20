@@ -330,6 +330,7 @@ swiftc -swift-version 6 Spotter/Core/SearchRelevance.swift \
     -o /tmp/menu-typeahead-test && /tmp/menu-typeahead-test       # Actions menu type-ahead
 swiftc -swift-version 6 -framework CoreGraphics -framework CoreText -framework ImageIO \
     -framework UniformTypeIdentifiers Spotter/Plugins/Screenshot/ScreenshotWindowPicker.swift \
+    Spotter/Plugins/Screenshot/ScreenshotElementPicker.swift \
     Spotter/Plugins/Screenshot/ScreenshotGeometry.swift \
     Spotter/Plugins/Screenshot/ScreenshotColorSampler.swift \
     Spotter/Plugins/Screenshot/ScreenshotImageProcessor.swift \
@@ -601,6 +602,7 @@ asynchronous copy payloads, clipboard restoration and Hyper-safe copy modifiers.
 ```sh
 swiftc -swift-version 6 Spotter/Core/Theme.swift Spotter/Plugins/Note/NoteEngine.swift \
     Spotter/Plugins/Screenshot/ScreenshotGeometry.swift \
+    Spotter/Plugins/Screenshot/ScreenshotElementPicker.swift \
     Spotter/Plugins/Screenshot/ScreenshotCursor.swift \
     Spotter/Plugins/Screenshot/ScreenshotSelectionView.swift \
     Tools/screenshot-interaction-test.swift -o /tmp/screenshot-interaction-test
@@ -609,7 +611,7 @@ swiftc -swift-version 6 Spotter/Core/Theme.swift Spotter/Plugins/Note/NoteEngine
 
 The real AppKit overlay is presented offscreen to verify that showing it, starting a drag and
 closing it preserve keyboard focus and the active application. Constructed mouse events exercise
-region selection and Tab guards without posting input, recording the screen or writing clipboard data.
+region selection, element-highlight clicks and Tab guards without posting input, recording the screen or writing clipboard data.
 The harness is included in `scripts/test-all.sh`.
 
 

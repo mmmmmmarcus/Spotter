@@ -67,6 +67,8 @@ final class ScreenshotManager: ObservableObject {
     private var panels: [ScreenshotSelectionPanel] = []
     private var frozenDisplays: [CGDirectDisplayID: ScreenshotSnapshot] = [:]
     private let pointerCapture = ScreenshotPointerCapture()
+    private let elementInspector = ScreenshotElementInspector()
+    private var hover = HoverState()
     private weak var dragPanel: ScreenshotSelectionPanel?
     private var completion: ((ScreenshotCaptureResult) -> Void)?
     private var captureTask: Task<Void, Never>?
@@ -268,6 +270,10 @@ final class ScreenshotManager: ObservableObject {
             if type == .leftMouseDown { dragPanel = hovered }
             (dragPanel ?? hovered)?.handlePointer(type, at: point)
             if type == .leftMouseUp { dragPanel = nil }
+            if type == .mouseMoved { updateHover(at: point) }
+        }
+        pointerCapture.onScroll = { [weak self] delta, continuous in
+            self?.stepHover(delta: delta, continuous: continuous)
         }
         pointerCapture.onUnavailable = { [weak self] in
             AppLog.error("screenshot", "Pointer interception stopped; cancelled selection to protect the underlying UI.")
@@ -283,6 +289,9 @@ final class ScreenshotManager: ObservableObject {
         selectionStartedAt = Date()
         for panel in panels { panel.activate() }
         for panel in panels { panel.prepareForPresentation() }
+        // The screen is frozen for the session, so one window list serves every hover hit test.
+        hover.windows = Self.windowCandidates()
+        updateHover(at: NSEvent.mouseLocation)
         for key in ScreenshotSelectionKey.allCases {
             hotKeys.holdTransientKey(
                 id: key.id, shortcut: KeyShortcut(carbonKeyCode: key.rawValue, carbonModifiers: 0)
@@ -468,6 +477,77 @@ final class ScreenshotManager: ObservableObject {
     private func applyMode() {
         AppLog.info("screenshot", "Capture mode is now \(mode).")
         for panel in panels { panel.apply(mode: mode) }
+        hover.candidates = []
+        updateHover(at: NSEvent.mouseLocation)
+    }
+
+    /// One hit test in flight, latest pointer kept: a fast sweep never queues stale requests behind a slow app.
+    private func updateHover(at appKitPoint: CGPoint) {
+        guard !panels.isEmpty else { return }
+        guard mode.picksElements, !panels.contains(where: \.isDragging) else { return clearHover() }
+        if hover.inFlight {
+            hover.pending = appKitPoint
+            return
+        }
+        let primaryScreenMaxY = NSScreen.screens.first?.frame.maxY ?? 0
+        let point = ScreenshotWindowPicker.displaySpacePoint(
+            fromAppKit: appKitPoint, primaryScreenMaxY: primaryScreenMaxY)
+        guard let window = ScreenshotWindowPicker.target(
+            at: point, in: hover.windows, excluding: captureChromeWindowIDs())
+        else { return clearHover() }
+        guard window.ownerPID > 0 else {
+            return applyHover(chain: [], point: point, window: window, appKitPoint: appKitPoint)
+        }
+        hover.inFlight = true
+        let generation = hover.generation
+        elementInspector.inspect(point: point, pid: window.ownerPID) { [weak self] chain in
+            guard let self, generation == hover.generation else { return }
+            hover.inFlight = false
+            applyHover(chain: chain, point: point, window: window, appKitPoint: appKitPoint)
+            if let pending = hover.pending {
+                hover.pending = nil
+                updateHover(at: pending)
+            }
+        }
+    }
+
+    private func applyHover(
+        chain: [ScreenshotElementNode], point: CGPoint, window: ScreenshotWindowCandidate, appKitPoint: CGPoint
+    ) {
+        guard mode.picksElements, !panels.contains(where: \.isDragging) else { return clearHover() }
+        let candidates = ScreenshotElementPicker.candidates(chain: chain, point: point, window: window.bounds)
+        hover.candidates = candidates
+        hover.index = ScreenshotElementPicker.retainedIndex(previous: hover.chosen, in: candidates)
+        if hover.index == 0 { hover.chosen = nil }
+        hover.scroll.reset()
+        showHover(at: appKitPoint)
+    }
+
+    private func stepHover(delta: Double, continuous: Bool) {
+        guard !hover.candidates.isEmpty, mode.picksElements, !panels.contains(where: \.isDragging) else { return }
+        let steps = hover.scroll.steps(delta: delta, continuous: continuous)
+        guard steps != 0 else { return }
+        let index = ScreenshotElementPicker.index(after: hover.index, steps: steps, count: hover.candidates.count)
+        guard index != hover.index else { return }
+        hover.index = index
+        hover.chosen = index == 0 ? nil : hover.candidates[index]
+        showHover(at: NSEvent.mouseLocation)
+    }
+
+    /// Only the display under the pointer shows the box: a click capture, like a drag, stays on one display.
+    private func showHover(at appKitPoint: CGPoint) {
+        let primaryScreenMaxY = NSScreen.screens.first?.frame.maxY ?? 0
+        let rect = hover.current.map {
+            ScreenshotWindowPicker.appKitRect(fromDisplaySpace: $0, primaryScreenMaxY: primaryScreenMaxY)
+        }
+        let hovered = panels.first { NSMouseInRect(appKitPoint, $0.frame, false) }
+        for panel in panels { panel.showElementHighlight(panel === hovered ? rect : nil) }
+    }
+
+    private func clearHover() {
+        hover.candidates = []
+        hover.chosen = nil
+        for panel in panels { panel.showElementHighlight(nil) }
     }
 
     private static func windowCandidates() -> [ScreenshotWindowCandidate] {
@@ -485,7 +565,8 @@ final class ScreenshotManager: ObservableObject {
                 id: CGWindowID(id),
                 layer: layer,
                 alpha: entry[kCGWindowAlpha as String] as? CGFloat ?? 1,
-                bounds: bounds)
+                bounds: bounds,
+                ownerPID: entry[kCGWindowOwnerPID as String] as? pid_t ?? 0)
         }
     }
 
@@ -782,6 +863,8 @@ final class ScreenshotManager: ObservableObject {
         frozenDisplays = [:]
         pointerCapture.stop()
         dragPanel = nil
+        hover = HoverState(generation: hover.generation + 1)
+        elementInspector.endSession()
         previousCursor?.set()
         previousCursor = nil
         BackgroundCursor.setAllowed(false)
@@ -792,6 +875,22 @@ final class ScreenshotManager: ObservableObject {
         self.completion = nil
         completion?(result)
     }
+}
+
+/// Hover picking's per-session state; `generation` outlives a session so a late hit test can tell it is stale.
+private struct HoverState {
+    var generation = 0
+    var windows: [ScreenshotWindowCandidate] = []
+    /// Top-origin display space, narrowest first.
+    var candidates: [CGRect] = []
+    var index = 0
+    /// Set only by a scroll, so the box the user widened to survives small pointer moves inside it.
+    var chosen: CGRect?
+    var inFlight = false
+    var pending: CGPoint?
+    var scroll = ScreenshotElementScrollStepper()
+
+    var current: CGRect? { candidates.indices.contains(index) ? candidates[index] : nil }
 }
 
 /// The window server drops cursor changes from a background app, so the crosshair would only take

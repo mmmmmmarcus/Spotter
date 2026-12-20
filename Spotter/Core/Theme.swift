@@ -316,6 +316,13 @@ enum Theme {
             dark: Color(red: 32.0 / 255.0, green: 118.0 / 255.0, blue: 1),
             light: Color(red: 32.0 / 255.0, green: 118.0 / 255.0, blue: 1))
         static let screenshotCrosshairOutline = adaptive(dark: .white, light: .white)
+        /// Hover-picked element in the capture blue, one hue in both appearances like the pointer it answers to.
+        static let screenshotElementHighlightBorder = adaptive(
+            dark: Color(red: 32.0 / 255.0, green: 118.0 / 255.0, blue: 1),
+            light: Color(red: 32.0 / 255.0, green: 118.0 / 255.0, blue: 1))
+        static let screenshotElementHighlightFill = adaptive(
+            dark: Color(red: 32.0 / 255.0, green: 118.0 / 255.0, blue: 1).opacity(0.14),
+            light: Color(red: 32.0 / 255.0, green: 118.0 / 255.0, blue: 1).opacity(0.14))
         static let screenshotCrosshairShadow = adaptive(
             dark: .black.opacity(0.28), light: .black.opacity(0.28))
         /// The Notes tint ramp. Each tint keeps its own pair of stops rather than one color at two

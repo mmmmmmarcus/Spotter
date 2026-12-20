@@ -69,6 +69,70 @@ struct ScreenshotInteractionTests {
         panel.handlePointer(.leftMouseDragged, at: CGPoint(x: frame.maxX + 20, y: frame.maxY + 20))
         panel.handlePointer(.leftMouseUp, at: CGPoint(x: frame.maxX + 20, y: frame.maxY + 20))
         check(selectedRect == CGRect(x: 10, y: 10, width: 90, height: 90), "intercepted global pointer drag clamps to the starting display")
+
+        // Hover element picking: the highlight arrives in AppKit global space and a click takes it.
+        let local = { (x: CGFloat, y: CGFloat) in CGPoint(x: frame.minX + x, y: frame.minY + y) }
+        selectedRect = .zero
+        cancellations = 0
+        panel.showElementHighlight(CGRect(x: frame.minX + 20, y: frame.minY + 30, width: 40, height: 25))
+        panel.handlePointer(.leftMouseDown, at: local(25, 35))
+        panel.handlePointer(.leftMouseDragged, at: local(27, 33))
+        panel.handlePointer(.leftMouseUp, at: local(27, 33))
+        check(selectedRect == CGRect(x: 20, y: 30, width: 40, height: 25) && cancellations == 0,
+            "a click with a little jitter captures the highlighted element, converted to display-local space")
+
+        selectedRect = .zero
+        panel.showElementHighlight(CGRect(x: frame.minX + 20, y: frame.minY + 30, width: 40, height: 25))
+        panel.handlePointer(.leftMouseDown, at: local(10, 10))
+        panel.handlePointer(.leftMouseDragged, at: local(50, 60))
+        check(panel.isDragging, "travelling past the click tolerance turns the press into a drag")
+        panel.showElementHighlight(CGRect(x: frame.minX, y: frame.minY, width: 90, height: 90))
+        panel.handlePointer(.leftMouseUp, at: local(50, 60))
+        check(selectedRect == CGRect(x: 10, y: 10, width: 40, height: 50),
+            "a drag over a highlight selects the dragged region, and a hover update mid-drag is ignored")
+
+        selectedRect = .zero
+        panel.showElementHighlight(CGRect(x: frame.minX - 50, y: frame.minY + 40, width: 100, height: 30))
+        panel.handlePointer(.leftMouseDown, at: local(5, 50))
+        panel.handlePointer(.leftMouseUp, at: local(5, 50))
+        check(selectedRect == CGRect(x: 0, y: 40, width: 50, height: 30),
+            "an element straddling the display edge is clipped to the display the click lands on")
+
+        selectedRect = .zero
+        panel.showElementHighlight(nil)
+        panel.handlePointer(.leftMouseDown, at: local(40, 40))
+        panel.handlePointer(.leftMouseUp, at: local(41, 40))
+        check(selectedRect == .zero && cancellations == 1, "a click over nothing highlighted still cancels")
+
+        cancellations = 0
+        panel.showElementHighlight(CGRect(x: frame.minX + 20, y: frame.minY + 30, width: 0.5, height: 25))
+        panel.handlePointer(.leftMouseDown, at: local(20, 40))
+        panel.handlePointer(.leftMouseUp, at: local(20, 40))
+        check(selectedRect == .zero && cancellations == 1, "a degenerate highlight is never captured")
+
+        var ocrRect = CGRect.zero
+        view.onSelection = { ocrRect = $0 }
+        panel.apply(mode: .ocr)
+        panel.showElementHighlight(CGRect(x: frame.minX + 10, y: frame.minY + 10, width: 60, height: 20))
+        panel.handlePointer(.leftMouseDown, at: local(30, 20))
+        panel.handlePointer(.leftMouseUp, at: local(30, 20))
+        check(ocrRect == CGRect(x: 10, y: 10, width: 60, height: 20), "OCR mode reads the clicked element's text box")
+
+        var colors = 0
+        view.onColorPick = { _ in colors += 1 }
+        selectedRect = .zero
+        view.onSelection = { selectedRect = $0 }
+        panel.showElementHighlight(CGRect(x: frame.minX + 10, y: frame.minY + 10, width: 60, height: 20))
+        panel.apply(mode: .colorPicker)
+        panel.showElementHighlight(CGRect(x: frame.minX + 10, y: frame.minY + 10, width: 60, height: 20))
+        panel.handlePointer(.leftMouseDown, at: local(30, 20))
+        panel.handlePointer(.leftMouseUp, at: local(30, 20))
+        check(colors == 1 && selectedRect == .zero, "the colour picker ignores element highlights and samples the point")
+        panel.apply(mode: .screenshot)
+        cancellations = 0
+        panel.handlePointer(.leftMouseDown, at: local(30, 20))
+        panel.handlePointer(.leftMouseUp, at: local(30, 20))
+        check(selectedRect == .zero && cancellations == 1, "leaving the colour picker does not resurrect its stale highlight")
         panel.deactivate()
         check(!panel.isVisible && NSApp.keyWindow === previousKey, "dismissal leaves keyboard focus unchanged")
         print(failures == 0 ? "All screenshot interaction checks passed" : "\(failures) failures")

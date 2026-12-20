@@ -7,6 +7,8 @@ struct ScreenshotWindowCandidate: Equatable {
     let layer: Int
     let alpha: CGFloat
     let bounds: CGRect
+    /// Hover picking asks this process's Accessibility tree what sits under the pointer.
+    var ownerPID: pid_t = 0
 }
 
 /// Pure hit testing and coordinate flips for window capture mode.

@@ -158,6 +158,19 @@ struct ThemeTests {
         check(
             "screenshotCrosshairShadow", Theme.Colors.screenshotCrosshairShadow,
             darkWhite: false, darkAlpha: 0.28, lightWhite: false, lightAlpha: 0.28)
+        for (token, alpha) in [
+            ("screenshotElementHighlightBorder", CGFloat(1)), ("screenshotElementHighlightFill", CGFloat(0.14)),
+        ] {
+            let color = token == "screenshotElementHighlightBorder"
+                ? Theme.Colors.screenshotElementHighlightBorder : Theme.Colors.screenshotElementHighlightFill
+            for name in [NSAppearance.Name.darkAqua, .aqua] {
+                let value = resolve(color, name)
+                check(
+                    "\(token) keeps the capture blue at \(alpha) alpha in \(name.rawValue)",
+                    abs(value.r - crosshairBlue.0) < 0.001 && abs(value.g - crosshairBlue.1) < 0.001
+                        && abs(value.b - crosshairBlue.2) < 0.001 && abs(value.a - alpha) < 0.01)
+            }
+        }
 
         // Selection must always beat hover, in both appearances — the shared row `fill` precedence
         // is meaningless if the two read the same weight.

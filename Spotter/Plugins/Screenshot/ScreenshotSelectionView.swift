@@ -20,6 +20,8 @@ enum ScreenshotCaptureMode: CaseIterable {
 
     /// Whether the user draws an area, as opposed to clicking a single point.
     var isDragSelection: Bool { self == .screenshot || self == .ocr }
+    /// Region modes also offer the element under the pointer, so a click takes exactly that box.
+    var picksElements: Bool { isDragSelection }
 }
 
 enum ScreenshotSelectionKey: Int, CaseIterable {
@@ -84,6 +86,15 @@ final class ScreenshotSelectionPanel: NSPanel {
         selectionView.handlePointer(type, at: CGPoint(x: globalPoint.x - frame.minX, y: globalPoint.y - frame.minY))
     }
 
+    /// `globalRect` is in AppKit global space; nil clears this display's highlight.
+    func showElementHighlight(_ globalRect: CGRect?) {
+        selectionView.setElementHighlight(globalRect.map {
+            $0.offsetBy(dx: -frame.minX, dy: -frame.minY).intersection(selectionView.bounds)
+        })
+    }
+
+    var isDragging: Bool { selectionView.isDragging }
+
     func deactivate() {
         orderOut(nil)
     }
@@ -103,6 +114,12 @@ final class ScreenshotSelectionView: NSView {
     private var cursor: NSCursor { ScreenshotCursor.cursor(for: mode) }
     private var dragStart: CGPoint?
     private var selection: CGRect?
+    private var elementHighlight: CGRect?
+    /// Cleared once a press travels past the click tolerance, so a drag never inherits the hovered element.
+    private var pressIsClick = false
+    var isDragging: Bool { dragStart != nil && !pressIsClick }
+    private static let elementStrokeWidth: CGFloat = 1.5
+    private static let elementCornerRadius: CGFloat = 4
     private static let selectionStrokeWidthPixels: CGFloat = 1
 
     init(screenFrame: CGRect, visibleFrame: CGRect, roundedCorners: Bool, snapshot: CGImage? = nil) {
@@ -152,6 +169,8 @@ final class ScreenshotSelectionView: NSView {
         self.mode = mode
         dragStart = nil
         selection = nil
+        pressIsClick = false
+        if !mode.picksElements { elementHighlight = nil }
         refreshCursorRects()
         needsDisplay = true
     }
@@ -207,24 +226,47 @@ final class ScreenshotSelectionView: NSView {
         case .leftMouseDown:
             guard mode.isDragSelection else { return }
             dragStart = point
+            pressIsClick = true
             selection = .zero
             needsDisplay = true
         case .leftMouseDragged:
             guard mode.isDragSelection, let dragStart else { return }
-            selection = ScreenshotGeometry.selectionRect(from: dragStart, to: point, within: bounds)
+            if pressIsClick, !ScreenshotElementPicker.isClick(from: dragStart, to: point) {
+                pressIsClick = false
+                elementHighlight = nil
+            }
+            selection = pressIsClick
+                ? .zero : ScreenshotGeometry.selectionRect(from: dragStart, to: point, within: bounds)
             needsDisplay = true
         case .leftMouseUp:
             if mode == .colorPicker { onColorPick?(point); return }
             guard let dragStart else { return }
             let rect = ScreenshotGeometry.selectionRect(from: dragStart, to: point, within: bounds)
+            let clicked = pressIsClick && ScreenshotElementPicker.isClick(from: dragStart, to: point)
             self.dragStart = nil
+            pressIsClick = false
             selection = nil
-            if ScreenshotGeometry.isCapturable(rect) { onSelection?(rect) } else { onCancel?() }
+            if clicked, let elementHighlight, ScreenshotGeometry.isCapturable(elementHighlight) {
+                onSelection?(elementHighlight)
+            } else if !clicked, ScreenshotGeometry.isCapturable(rect) {
+                onSelection?(rect)
+            } else {
+                onCancel?()
+            }
         case .rightMouseUp:
             guard mode == .screenshot, dragStart == nil else { return }
             onWindowCapture?()
         default: break
         }
+    }
+
+    /// Ignored mid-drag and outside the region modes; an empty or degenerate rect clears the highlight.
+    func setElementHighlight(_ rect: CGRect?) {
+        let next = mode.picksElements && !isDragging
+            ? rect.flatMap { $0.isNull || !ScreenshotGeometry.isCapturable($0) ? nil : $0.integral } : nil
+        guard next != elementHighlight else { return }
+        elementHighlight = next
+        needsDisplay = true
     }
 
     func captureScreenIfIdle() {
@@ -241,7 +283,25 @@ final class ScreenshotSelectionView: NSView {
         }
         if let selection, ScreenshotGeometry.isCapturable(selection) {
             drawSelection(selection)
+        } else if let elementHighlight {
+            drawElementHighlight(elementHighlight)
         }
+    }
+
+    private func drawElementHighlight(_ rect: CGRect) {
+        let inset = Self.elementStrokeWidth / 2
+        let path = NSBezierPath(
+            roundedRect: rect.insetBy(dx: inset, dy: inset),
+            xRadius: Self.elementCornerRadius, yRadius: Self.elementCornerRadius)
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.saveGState()
+        context.setBlendMode(snapshot == nil ? .copy : .normal)
+        NSColor(Theme.Colors.screenshotElementHighlightFill).setFill()
+        path.fill()
+        path.lineWidth = Self.elementStrokeWidth
+        NSColor(Theme.Colors.screenshotElementHighlightBorder).setStroke()
+        path.stroke()
+        context.restoreGState()
     }
 
     private func drawHitSurface() {

@@ -236,6 +236,80 @@ private enum ScreenshotTest {
                 fromAppKit: CGPoint(x: 120, y: 600), primaryScreenMaxY: 900)
                 == CGPoint(x: 120, y: 300),
             "an AppKit pointer location flips into window-server space")
+        check(
+            ScreenshotWindowCandidate(id: 9, layer: 0, alpha: 1, bounds: .zero).ownerPID == 0,
+            "a window candidate without an owner defaults to no Accessibility target")
+
+        // Hover element picking: leaf-first chain from the Accessibility hit test.
+        let pickWindow = CGRect(x: 100, y: 100, width: 800, height: 600)
+        let pickPoint = CGPoint(x: 210, y: 215)
+        let chain = [
+            ScreenshotElementNode(frame: CGRect(x: 205, y: 210, width: 4, height: 12), role: "AXStaticText"),
+            ScreenshotElementNode(frame: CGRect(x: 200, y: 200, width: 120, height: 32), role: "AXButton"),
+            ScreenshotElementNode(frame: CGRect(x: 199, y: 199, width: 121, height: 33), role: "AXGroup"),
+            ScreenshotElementNode(frame: CGRect(x: 150, y: 150, width: 400, height: 300), role: "AXGroup"),
+            ScreenshotElementNode(frame: CGRect(x: 600, y: 600, width: 50, height: 50), role: "AXGroup"),
+            ScreenshotElementNode(frame: CGRect(x: 50, y: 120, width: 2000, height: 900), role: "AXScrollArea"),
+            ScreenshotElementNode(frame: pickWindow, role: "AXWindow"),
+        ]
+        let picked = ScreenshotElementPicker.candidates(chain: chain, point: pickPoint, window: pickWindow)
+        check(
+            picked == [
+                CGRect(x: 199, y: 199, width: 121, height: 33),
+                CGRect(x: 150, y: 150, width: 400, height: 300),
+                CGRect(x: 100, y: 120, width: 800, height: 580),
+                pickWindow,
+            ],
+            "candidates skip slivers and elements away from the pointer, merge near-identical boxes, clip to the window and end on it")
+        check(
+            ScreenshotElementPicker.candidates(chain: [], point: pickPoint, window: pickWindow) == [pickWindow],
+            "an app that answers nothing still offers its window")
+        check(
+            ScreenshotElementPicker.candidates(
+                chain: [], point: .zero, window: CGRect(x: 0, y: 0, width: 4, height: 400)).isEmpty,
+            "a sliver window offers nothing to click")
+        check(
+            ScreenshotElementPicker.candidates(
+                chain: [ScreenshotElementNode(frame: CGRect(x: 300, y: 50, width: 100, height: 100), role: nil)],
+                point: CGPoint(x: 350, y: 120), window: pickWindow)
+                == [CGRect(x: 300, y: 100, width: 100, height: 50), pickWindow],
+            "an element scrolled partly above the window keeps only its visible part")
+        check(
+            ScreenshotElementPicker.candidates(
+                chain: [ScreenshotElementNode(frame: CGRect(x: 320, y: 300, width: -120, height: -100), role: nil)],
+                point: CGPoint(x: 250, y: 250), window: pickWindow).first
+                == CGRect(x: 200, y: 200, width: 120, height: 100),
+            "a negative-size frame is standardized rather than dropped")
+        check(
+            ScreenshotElementPicker.retainedIndex(previous: nil, in: picked) == 0,
+            "with no scroll choice the narrowest element is highlighted")
+        check(
+            ScreenshotElementPicker.retainedIndex(previous: CGRect(x: 151, y: 150, width: 400, height: 300), in: picked) == 1,
+            "a widened box survives a pointer move that stays inside it")
+        check(
+            ScreenshotElementPicker.retainedIndex(previous: CGRect(x: 0, y: 0, width: 30, height: 30), in: picked) == 0,
+            "leaving the widened box falls back to the narrowest element")
+        check(
+            ScreenshotElementPicker.index(after: 0, steps: 2, count: 4) == 2
+                && ScreenshotElementPicker.index(after: 3, steps: 5, count: 4) == 3
+                && ScreenshotElementPicker.index(after: 1, steps: -4, count: 4) == 0
+                && ScreenshotElementPicker.index(after: 0, steps: 1, count: 0) == 0,
+            "scroll steps clamp between the leaf and the window")
+        check(
+            ScreenshotElementPicker.isClick(from: CGPoint(x: 10, y: 10), to: CGPoint(x: 13, y: 7))
+                && !ScreenshotElementPicker.isClick(from: CGPoint(x: 10, y: 10), to: CGPoint(x: 14, y: 10)),
+            "a press that travels under four points is a click, beyond it a drag")
+
+        var wheel = ScreenshotElementScrollStepper()
+        check(wheel.steps(delta: 1, continuous: false) == 1, "one wheel notch is one level")
+        check(wheel.steps(delta: -3, continuous: false) == -3, "wheel acceleration moves several levels")
+        var pad = ScreenshotElementScrollStepper()
+        let padSteps = [1.5, 1.5, 1.5, 1.5, 1.5].map { pad.steps(delta: $0, continuous: true) }
+        check(padSteps == [0, 0, 1, 0, 0], "trackpad deltas accumulate to a level every four lines")
+        check(pad.steps(delta: -1.5, continuous: true) == 0 && pad.steps(delta: -3, continuous: true) == -1,
+            "reversing a trackpad swipe discards the leftover budget from the other direction")
+        pad.reset()
+        check(pad.steps(delta: 3.9, continuous: true) == 0, "reset clears the trackpad budget")
 
         let source = solidImage(width: 12, height: 12)
         let roundedData = ScreenshotImageProcessor.tiffData(

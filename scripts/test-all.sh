@@ -409,6 +409,7 @@ run_harness() {
         screenshot-interaction)
             swiftc -swift-version 6 Spotter/Core/Theme.swift Spotter/Plugins/Note/NoteEngine.swift \
                 Spotter/Plugins/Screenshot/ScreenshotGeometry.swift \
+                Spotter/Plugins/Screenshot/ScreenshotElementPicker.swift \
                 Spotter/Plugins/Screenshot/ScreenshotCursor.swift \
                 Spotter/Plugins/Screenshot/ScreenshotSelectionView.swift Spotter/Plugins/Screenshot/ScreenshotPointerCapture.swift \
                 Tools/screenshot-interaction-test.swift -o "$output" && "$output"
@@ -417,6 +418,7 @@ run_harness() {
             swiftc -swift-version 6 -framework CoreGraphics -framework CoreText \
                 -framework ImageIO -framework UniformTypeIdentifiers \
                 Spotter/Plugins/Screenshot/ScreenshotWindowPicker.swift \
+                Spotter/Plugins/Screenshot/ScreenshotElementPicker.swift \
                 Spotter/Plugins/Screenshot/ScreenshotGeometry.swift \
                 Spotter/Plugins/Screenshot/ScreenshotColorSampler.swift \
                 Spotter/Plugins/Screenshot/ScreenshotImageProcessor.swift \

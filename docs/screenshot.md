@@ -101,6 +101,40 @@ before it. Without that second pass a stationary pointer sat on the plain arrow 
 twitched the mouse. The manager owns the mode and pushes it to every panel at once, so the
 displays never disagree.
 
+## Element picking
+
+In screenshot and OCR mode the selection behaves like a browser's Inspect Element: the element under
+the pointer is outlined in the capture blue (1.5-point border, 14% fill, 4-point radius), and a click
+captures exactly that box from the frozen snapshot — through the same crop, Resolution and Rounded
+Corners path as a dragged region, so OCR reads just that element's text. A press that travels four
+points or more is a region drag instead, and drops the highlight for the rest of that press; a click
+over nothing highlighted still cancels. The colour picker never shows a highlight.
+
+The design is modelled on Grok Bot's Point and Chat, whose macOS path asks its helper for an
+Accessibility hit test (`inspect/element-at-point`) and draws the returned element frame over a
+transparent overlay. Spotter does the same natively. The window under the pointer comes from one
+window list taken when the selection opens — the screen is frozen, so it cannot change — filtered by
+`ScreenshotWindowPicker` exactly as right-click capture is. Its owner's application element is then
+asked `AXUIElementCopyElementAtPosition`, app-scoped so the capture's own overlay can never answer,
+and the parent chain is walked up to the window. `ScreenshotElementInspector` runs that IPC on its own
+serial queue with a 0.1-second messaging timeout, one request in flight and only the latest pointer
+position kept, so a slow or hung app costs a stale highlight and never a stalled pointer.
+
+Chromium and Electron build their web accessibility tree only on request, so the first hit test in
+such an app sets `AXManualAccessibility` and `AXEnhancedUserInterface` (as `SelectedTextReader` does)
+and takes one second look 120 ms later; every flag Spotter turned on is turned off again when the
+selection ends, and a flag the app or VoiceOver had already set is left alone.
+
+The pure `ScreenshotElementPicker` turns the leaf-first chain into the boxes offered: frames clipped
+to the window, slivers under eight points and elements away from the pointer dropped, boxes within two
+points of each other merged, and the window itself always last. The narrowest box is highlighted.
+Scrolling walks the list — away from the user (in physical terms, whatever the natural-scrolling
+setting) widens toward the window, toward the user narrows back. A notched wheel moves one level per
+notch, a trackpad one level per four lines of travel, and momentum is ignored. A box the user widened
+to survives pointer moves that stay inside it; leaving it falls back to the narrowest box again. Only
+the display under the pointer shows the highlight, and a box straddling displays is clipped to it,
+because a click capture, like a drag, stays on one display.
+
 ## Window capture
 
 A right click captures the window under the pointer instantly — no hover highlight and no
