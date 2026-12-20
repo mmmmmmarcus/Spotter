@@ -454,7 +454,6 @@ final class ScreenshotManager: ObservableObject {
             pickColor(at: localPoint, on: screen)
         }
         view.onWindowCapture = { [weak self] in self?.captureWindowUnderPointer() }
-        view.onScreenCapture = { [weak self] in self?.captureScreenUnderPointer() }
         view.onCancel = { [weak self] in self?.cancel() }
         return panel
     }
@@ -463,14 +462,13 @@ final class ScreenshotManager: ObservableObject {
         guard !panels.isEmpty else { return }
         switch key {
         case .escape: cancel()
-        case .space: toggleMode()
-        case .tab:
-            panels.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }?.captureScreenIfIdle()
+        case .space: switchMode(to: mode.toggling(.window))
+        case .tab: switchMode(to: mode.toggling(.ocr))
         }
     }
 
-    private func toggleMode() {
-        mode = mode.next
+    private func switchMode(to next: ScreenshotCaptureMode) {
+        mode = next
         applyMode()
     }
 
@@ -484,7 +482,8 @@ final class ScreenshotManager: ObservableObject {
     /// One hit test in flight, latest pointer kept: a fast sweep never queues stale requests behind a slow app.
     private func updateHover(at appKitPoint: CGPoint) {
         guard !panels.isEmpty else { return }
-        guard mode.picksElements, !panels.contains(where: \.isDragging) else { return clearHover() }
+        guard !panels.contains(where: \.isDragging) else { return clearHover() }
+        if mode == .window { return showWindowHover(at: appKitPoint) }
         if hover.inFlight {
             hover.pending = appKitPoint
             return
@@ -514,13 +513,26 @@ final class ScreenshotManager: ObservableObject {
     private func applyHover(
         chain: [ScreenshotElementNode], point: CGPoint, window: ScreenshotWindowCandidate, appKitPoint: CGPoint
     ) {
-        guard mode.picksElements, !panels.contains(where: \.isDragging) else { return clearHover() }
+        // A late element result must not wipe the window box that replaced it.
+        guard mode.picksElements else { return }
+        guard !panels.contains(where: \.isDragging) else { return clearHover() }
         let candidates = ScreenshotElementPicker.candidates(chain: chain, point: point, window: window.bounds)
         hover.candidates = candidates
         hover.index = ScreenshotElementPicker.retainedIndex(previous: hover.chosen, in: candidates)
         if hover.index == 0 { hover.chosen = nil }
         hover.scroll.reset()
         showHover(at: appKitPoint)
+    }
+
+    /// Window mode boxes the whole window under the pointer, or the whole display where there is none; a click takes exactly that.
+    private func showWindowHover(at appKitPoint: CGPoint) {
+        let primaryScreenMaxY = NSScreen.screens.first?.frame.maxY ?? 0
+        let point = ScreenshotWindowPicker.displaySpacePoint(fromAppKit: appKitPoint, primaryScreenMaxY: primaryScreenMaxY)
+        let hovered = panels.first { NSMouseInRect(appKitPoint, $0.frame, false) }
+        let rect = ScreenshotWindowPicker.target(at: point, in: hover.windows, excluding: captureChromeWindowIDs())
+            .map { ScreenshotWindowPicker.appKitRect(fromDisplaySpace: $0.bounds, primaryScreenMaxY: primaryScreenMaxY) }
+            ?? hovered?.frame
+        for panel in panels { panel.showElementHighlight(panel === hovered ? rect : nil) }
     }
 
     private func stepHover(delta: Double, continuous: Bool) {
@@ -688,8 +700,8 @@ final class ScreenshotManager: ObservableObject {
         }
     }
 
-    /// A right click captures the window under the pointer, hit-tested once at the click itself. A
-    /// window image already carries its own rounded alpha corners, so it skips the corner pass.
+    /// A window-mode click, hit-tested at the click itself; over no window it takes the display instead.
+    // A window image already carries its own rounded alpha corners, so it skips the corner pass.
     private func captureWindowUnderPointer() {
         let primaryScreenMaxY = NSScreen.screens.first?.frame.maxY ?? 0
         let point = ScreenshotWindowPicker.displaySpacePoint(
@@ -700,8 +712,7 @@ final class ScreenshotManager: ObservableObject {
                 in: Self.windowCandidates(),
                 excluding: captureChromeWindowIDs())
         else {
-            // Nothing under the pointer is a no-op, not a cancel; the selection stays up.
-            AppLog.info("screenshot", "Right click found no window under the pointer.")
+            captureScreenUnderPointer()
             return
         }
         let captureScale = captureScale

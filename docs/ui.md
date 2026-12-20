@@ -137,10 +137,8 @@ Black at a given alpha reads heavier than white, so the light column is a tuned 
 | `screenshotSelectionBorder` | white 1.00 | black 1.00 | screenshot selection outline             |
 | `screenshotHitSurface` | black 1/255 | black 1/255 | visually clear capture-panel hit surface   |
 | `screenshotSelectionOverlay` | white 0.05 | black 0.05 | selected capture region fill            |
-| `screenshotCrosshairFill` | #2076FF 1.00 | #2076FF 1.00 | capture cursor symbol body              |
-| `screenshotCrosshairTextFill` | #FF9500 1.00 | #FF9500 1.00 | text-recognition cursor body          |
-| `screenshotCrosshairOutline` | white 1.00 | white 1.00 | generated capture-cursor outline        |
-| `screenshotCrosshairShadow` | black 0.28 | black 0.28 | subtle custom-cursor drop shadow       |
+| `screenshotSizeLabelBackground` | black 0.65 | black 0.65 | drag size readout pill                 |
+| `screenshotSizeLabelText` | white 1.00 | white 1.00 | drag size readout digits               |
 
 `glassFrost` is the one token that stays white in both: it brightens the glass, and a dark tint over
 light glass reads as a shadow rather than frost.
@@ -346,15 +344,10 @@ the scroll is read through an `NSHostingView` subclass rather than a SwiftUI ges
 Screenshot is deliberately outside the palette surface: one transparent AppKit panel covers each
 display only for the duration of an explicit capture. The panels are non-activating, accept the first
 mouse click and leave the current app frontmost. For the bounded session the system pointer is replaced
-by one of four AppKit cursors built once from SF Symbols — `dot.crosshair` for region selection,
-`camera.fill` for window selection, `display` for whole-screen selection, and the region crosshair
-again in `screenshotCrosshairTextFill` orange for text recognition — that one keeps the crosshair
-because it is still a region drag, and only the colour says the result will be text — all drawn at 24-point `.medium` in
-`screenshotCrosshairFill`. Spotter dilates each glyph into a one-point external
-`screenshotCrosshairOutline` by stamping it around a 24-step circle, then draws the outlined artwork
-once through a two-point `screenshotCrosshairShadow` one point below it; three points of transparent
-canvas padding keep that shadow unclipped. Both symbols are ink-centered in their own canvas, so the
-hotspot is the canvas center. It is not a second shape painted into the overlay. Full-display cursor
+by macOS's own cursors — the **Window and menu screenshot camera** in screenshot and window mode, read
+from HIServices' `screenshotwindow` resource with its own hotspot and shadow, and the system I-beam in
+OCR mode. It is not a second shape painted into the overlay. While dragging, a `screenshotSizeLabel*`
+pill beside the pointer reads the region's size as `213×314`. Full-display cursor
 rects plus active-always mouse-move and explicit drag updates prevent Option-key release or the
 previous app's cursor rect from restoring the arrow before mouse-down, the window server is allowed
 to honor a background app's cursor for the session, and every exit restores the exact prior cursor.

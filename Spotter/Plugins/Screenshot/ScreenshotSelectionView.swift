@@ -1,26 +1,22 @@
 import AppKit
 
-/// One selection session, three outputs: Space cycles what a capture produces. Screenshot mode is
-/// where every session starts — a left drag selects a region, a right click captures the window
-/// under the pointer, and Tab captures the whole display.
+/// Every session starts in screenshot mode; Tab toggles text recognition and Space toggles window capture.
 enum ScreenshotCaptureMode: CaseIterable {
+    /// Drag a region, or click the element under the pointer.
     case screenshot
-    /// Drag a region and keep only the text inside it.
+    /// The same gestures, keeping only the text inside the box.
     case ocr
-    /// Click a pixel and copy its hex value.
-    case colorPicker
+    /// Click the window under the pointer, or the display where there is none.
+    case window
 
-    var next: ScreenshotCaptureMode {
-        switch self {
-        case .screenshot: .ocr
-        case .ocr: .colorPicker
-        case .colorPicker: .screenshot
-        }
+    /// Pressing a mode's key again returns to screenshot mode; from any other mode it switches straight over.
+    func toggling(_ target: ScreenshotCaptureMode) -> ScreenshotCaptureMode {
+        self == target ? .screenshot : target
     }
 
-    /// Whether the user draws an area, as opposed to clicking a single point.
-    var isDragSelection: Bool { self == .screenshot || self == .ocr }
-    /// Region modes also offer the element under the pointer, so a click takes exactly that box.
+    /// Whether the user draws an area, as opposed to clicking a single target.
+    var isDragSelection: Bool { self != .window }
+    /// Region modes offer the Accessibility element under the pointer; window mode offers the window.
     var picksElements: Bool { isDragSelection }
 }
 
@@ -78,10 +74,6 @@ final class ScreenshotSelectionPanel: NSPanel {
         selectionView.apply(mode: mode)
     }
 
-    func captureScreenIfIdle() {
-        selectionView.captureScreenIfIdle()
-    }
-
     func handlePointer(_ type: CGEventType, at globalPoint: CGPoint) {
         selectionView.handlePointer(type, at: CGPoint(x: globalPoint.x - frame.minX, y: globalPoint.y - frame.minY))
     }
@@ -104,7 +96,6 @@ final class ScreenshotSelectionView: NSView {
     var onSelection: ((CGRect) -> Void)?
     var onColorPick: ((CGPoint) -> Void)?
     var onWindowCapture: (() -> Void)?
-    var onScreenCapture: (() -> Void)?
     var onCancel: (() -> Void)?
 
     private let snapshot: CGImage?
@@ -114,13 +105,14 @@ final class ScreenshotSelectionView: NSView {
     private var cursor: NSCursor { ScreenshotCursor.cursor(for: mode) }
     private var dragStart: CGPoint?
     private var selection: CGRect?
+    private var dragPoint: CGPoint?
     private var elementHighlight: CGRect?
     /// Cleared once a press travels past the click tolerance, so a drag never inherits the hovered element.
     private var pressIsClick = false
     var isDragging: Bool { dragStart != nil && !pressIsClick }
-    private static let elementStrokeWidth: CGFloat = 1.5
-    private static let elementCornerRadius: CGFloat = 4
     private static let selectionStrokeWidthPixels: CGFloat = 1
+    private static let sizeLabelFontSize: CGFloat = 11
+    private static let sizeLabelPadding = CGSize(width: 6, height: 2)
 
     init(screenFrame: CGRect, visibleFrame: CGRect, roundedCorners: Bool, snapshot: CGImage? = nil) {
         self.snapshot = snapshot
@@ -169,8 +161,9 @@ final class ScreenshotSelectionView: NSView {
         self.mode = mode
         dragStart = nil
         selection = nil
+        dragPoint = nil
         pressIsClick = false
-        if !mode.picksElements { elementHighlight = nil }
+        elementHighlight = nil
         refreshCursorRects()
         needsDisplay = true
     }
@@ -237,15 +230,17 @@ final class ScreenshotSelectionView: NSView {
             }
             selection = pressIsClick
                 ? .zero : ScreenshotGeometry.selectionRect(from: dragStart, to: point, within: bounds)
+            dragPoint = point
             needsDisplay = true
         case .leftMouseUp:
-            if mode == .colorPicker { onColorPick?(point); return }
+            if mode == .window { onWindowCapture?(); return }
             guard let dragStart else { return }
             let rect = ScreenshotGeometry.selectionRect(from: dragStart, to: point, within: bounds)
             let clicked = pressIsClick && ScreenshotElementPicker.isClick(from: dragStart, to: point)
             self.dragStart = nil
             pressIsClick = false
             selection = nil
+            dragPoint = nil
             if clicked, let elementHighlight, ScreenshotGeometry.isCapturable(elementHighlight) {
                 onSelection?(elementHighlight)
             } else if !clicked, ScreenshotGeometry.isCapturable(rect) {
@@ -254,24 +249,20 @@ final class ScreenshotSelectionView: NSView {
                 onCancel?()
             }
         case .rightMouseUp:
-            guard mode == .screenshot, dragStart == nil else { return }
-            onWindowCapture?()
+            // The colour picker is a gesture in every mode rather than a mode of its own.
+            guard dragStart == nil else { return }
+            onColorPick?(point)
         default: break
         }
     }
 
-    /// Ignored mid-drag and outside the region modes; an empty or degenerate rect clears the highlight.
+    /// Ignored mid-drag; an empty or degenerate rect clears the highlight.
     func setElementHighlight(_ rect: CGRect?) {
-        let next = mode.picksElements && !isDragging
+        let next = !isDragging
             ? rect.flatMap { $0.isNull || !ScreenshotGeometry.isCapturable($0) ? nil : $0.integral } : nil
         guard next != elementHighlight else { return }
         elementHighlight = next
         needsDisplay = true
-    }
-
-    func captureScreenIfIdle() {
-        guard mode == .screenshot, dragStart == nil else { return }
-        onScreenCapture?()
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -283,25 +274,32 @@ final class ScreenshotSelectionView: NSView {
         }
         if let selection, ScreenshotGeometry.isCapturable(selection) {
             drawSelection(selection)
+            if let dragPoint { drawSizeLabel(for: selection, near: dragPoint) }
         } else if let elementHighlight {
-            drawElementHighlight(elementHighlight)
+            // Same box as a drag, so a hover pick previews exactly what a dragged region would look like.
+            drawSelection(elementHighlight)
         }
     }
 
-    private func drawElementHighlight(_ rect: CGRect) {
-        let inset = Self.elementStrokeWidth / 2
-        let path = NSBezierPath(
-            roundedRect: rect.insetBy(dx: inset, dy: inset),
-            xRadius: Self.elementCornerRadius, yRadius: Self.elementCornerRadius)
+    private func drawSizeLabel(for selection: CGRect, near pointer: CGPoint) {
+        let text = NSAttributedString(
+            string: ScreenshotGeometry.sizeLabelText(for: selection.size),
+            attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: Self.sizeLabelFontSize, weight: .medium),
+                .foregroundColor: NSColor(Theme.Colors.screenshotSizeLabelText),
+            ])
+        let textSize = text.size()
+        let labelSize = CGSize(
+            width: ceil(textSize.width) + Self.sizeLabelPadding.width * 2,
+            height: ceil(textSize.height) + Self.sizeLabelPadding.height * 2)
+        let frame = ScreenshotGeometry.sizeLabelFrame(size: labelSize, pointer: pointer, within: bounds)
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
         context.setBlendMode(snapshot == nil ? .copy : .normal)
-        NSColor(Theme.Colors.screenshotElementHighlightFill).setFill()
-        path.fill()
-        path.lineWidth = Self.elementStrokeWidth
-        NSColor(Theme.Colors.screenshotElementHighlightBorder).setStroke()
-        path.stroke()
+        NSColor(Theme.Colors.screenshotSizeLabelBackground).setFill()
+        NSBezierPath(roundedRect: frame, xRadius: frame.height / 2, yRadius: frame.height / 2).fill()
         context.restoreGState()
+        text.draw(at: CGPoint(x: frame.minX + Self.sizeLabelPadding.width, y: frame.minY + Self.sizeLabelPadding.height))
     }
 
     private func drawHitSurface() {

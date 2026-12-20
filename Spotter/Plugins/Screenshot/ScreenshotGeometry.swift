@@ -37,6 +37,22 @@ enum ScreenshotGeometry {
 
     /// The one-point source rectangle a colour sample reads, aligned to the point grid and kept on
     /// the display so a click on the very edge still captures a real pixel.
+    /// Whole points, like the system screenshot tool's own readout.
+    static func sizeLabelText(for size: CGSize) -> String {
+        "\(Int(size.width.rounded()))×\(Int(size.height.rounded()))"
+    }
+
+    /// Below-right of the pointer, flipping to whichever side still fits on the display (bottom-left origin).
+    static func sizeLabelFrame(size: CGSize, pointer: CGPoint, within bounds: CGRect, offset: CGFloat = 14) -> CGRect {
+        var x = pointer.x + offset
+        if x + size.width > bounds.maxX { x = pointer.x - offset - size.width }
+        var y = pointer.y - offset - size.height
+        if y < bounds.minY { y = pointer.y + offset }
+        x = min(max(x, bounds.minX), bounds.maxX - size.width)
+        y = min(max(y, bounds.minY), bounds.maxY - size.height)
+        return CGRect(origin: CGPoint(x: x, y: y), size: size)
+    }
+
     static func colorSampleRect(around point: CGPoint, within bounds: CGRect) -> CGRect {
         CGRect(
             x: min(max(point.x.rounded(.down), bounds.minX), bounds.maxX - 1),

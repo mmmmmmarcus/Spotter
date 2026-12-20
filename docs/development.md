@@ -601,7 +601,7 @@ asynchronous copy payloads, clipboard restoration and Hyper-safe copy modifiers.
 
 ```sh
 swiftc -swift-version 6 Spotter/Core/Theme.swift Spotter/Plugins/Note/NoteEngine.swift \
-    Spotter/Plugins/Screenshot/ScreenshotGeometry.swift \
+    Spotter/Core/AppLog.swift Spotter/Plugins/Screenshot/ScreenshotGeometry.swift \
     Spotter/Plugins/Screenshot/ScreenshotElementPicker.swift \
     Spotter/Plugins/Screenshot/ScreenshotCursor.swift \
     Spotter/Plugins/Screenshot/ScreenshotSelectionView.swift \

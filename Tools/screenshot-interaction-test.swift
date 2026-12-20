@@ -31,38 +31,45 @@ struct ScreenshotInteractionTests {
         check(ScreenshotSelectionKey.allCases.map(\.rawValue) == [53, 49, 48], "transient capture keys cover Escape Space and Tab")
         check(Set(ScreenshotSelectionKey.allCases.map(\.id)).count == 3, "each transient key has its own release identity")
 
-        var screens = 0
+        let start = ScreenshotCaptureMode.screenshot
+        check(start.toggling(.ocr) == .ocr && start.toggling(.ocr).toggling(.ocr) == .screenshot,
+            "Tab enters OCR and a second Tab returns to screenshot mode")
+        check(start.toggling(.window) == .window && start.toggling(.window).toggling(.window) == .screenshot,
+            "Space enters window mode and a second Space returns to screenshot mode")
+        check(ScreenshotCaptureMode.window.toggling(.ocr) == .ocr && ScreenshotCaptureMode.ocr.toggling(.window) == .window,
+            "Tab and Space switch straight across from each other's mode")
+        check(ScreenshotCaptureMode.allCases == [.screenshot, .ocr, .window], "the colour picker is no longer a mode")
+        check(ScreenshotCursor.cursor(for: .ocr) === NSCursor.iBeam, "OCR mode uses the system I-beam")
+        check(ScreenshotCursor.cursor(for: .screenshot) === ScreenshotCursor.camera
+            && ScreenshotCursor.cursor(for: .window) === ScreenshotCursor.camera
+            && ScreenshotCursor.camera !== NSCursor.crosshair,
+            "screenshot and window modes use the system screenshot camera loaded from HIServices")
+
         var selections = 0
         var cancellations = 0
-        view.onScreenCapture = { screens += 1 }
         view.onSelection = { _ in selections += 1 }
         view.onCancel = { cancellations += 1 }
-        panel.captureScreenIfIdle()
-        check(screens == 1, "Tab captures in idle screenshot mode without a key window")
-        panel.apply(mode: .ocr)
-        panel.captureScreenIfIdle()
-        panel.apply(mode: .colorPicker)
-        panel.captureScreenIfIdle()
-        check(screens == 1, "Tab cannot capture a screen in OCR or color mode")
-        panel.apply(mode: .screenshot)
         func mouse(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent {
             NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
                 windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
         }
         view.mouseDown(with: mouse(.leftMouseDown, CGPoint(x: 10, y: 10)))
         check(!panel.isKeyWindow && NSApp.keyWindow === previousKey, "starting a region drag does not steal keyboard focus")
-        panel.captureScreenIfIdle()
-        check(screens == 1, "Tab stays inert during a region drag")
         view.mouseUp(with: mouse(.leftMouseUp, CGPoint(x: 30, y: 30)))
         check(selections == 1 && cancellations == 0, "region selection works without keyboard focus")
-        panel.captureScreenIfIdle()
-        check(screens == 2, "Tab becomes available after the drag ends")
         var windows = 0
+        var picked: [CGPoint] = []
         view.onWindowCapture = { windows += 1 }
-        view.handlePointer(.rightMouseDown, at: .zero)
-        check(windows == 0, "right down does not tear down interception before button release")
-        view.handlePointer(.rightMouseUp, at: .zero)
-        check(windows == 1, "right release captures the window")
+        view.onColorPick = { picked.append($0) }
+        view.handlePointer(.rightMouseDown, at: CGPoint(x: 12, y: 34))
+        check(picked.isEmpty, "right down does not tear down interception before button release")
+        view.handlePointer(.rightMouseUp, at: CGPoint(x: 12, y: 34))
+        check(picked == [CGPoint(x: 12, y: 34)] && windows == 0, "right release samples the colour and no longer captures a window")
+        panel.handlePointer(.leftMouseDown, at: CGPoint(x: frame.minX + 10, y: frame.minY + 10))
+        panel.handlePointer(.leftMouseDragged, at: CGPoint(x: frame.minX + 40, y: frame.minY + 40))
+        panel.handlePointer(.rightMouseUp, at: CGPoint(x: frame.minX + 40, y: frame.minY + 40))
+        check(picked.count == 1, "a right click mid-drag does not sample a colour")
+        panel.apply(mode: .screenshot)
         var selectedRect = CGRect.zero
         view.onSelection = { selectedRect = $0 }
         panel.handlePointer(.leftMouseDown, at: CGPoint(x: frame.minX + 10, y: frame.minY + 10))
@@ -118,21 +125,25 @@ struct ScreenshotInteractionTests {
         panel.handlePointer(.leftMouseUp, at: local(30, 20))
         check(ocrRect == CGRect(x: 10, y: 10, width: 60, height: 20), "OCR mode reads the clicked element's text box")
 
-        var colors = 0
-        view.onColorPick = { _ in colors += 1 }
+        view.handlePointer(.rightMouseUp, at: CGPoint(x: 30, y: 20))
+        check(picked.count == 2, "the colour picker answers a right click in OCR mode too")
+
         selectedRect = .zero
         view.onSelection = { selectedRect = $0 }
-        panel.showElementHighlight(CGRect(x: frame.minX + 10, y: frame.minY + 10, width: 60, height: 20))
-        panel.apply(mode: .colorPicker)
+        windows = 0
+        panel.apply(mode: .window)
         panel.showElementHighlight(CGRect(x: frame.minX + 10, y: frame.minY + 10, width: 60, height: 20))
         panel.handlePointer(.leftMouseDown, at: local(30, 20))
-        panel.handlePointer(.leftMouseUp, at: local(30, 20))
-        check(colors == 1 && selectedRect == .zero, "the colour picker ignores element highlights and samples the point")
+        panel.handlePointer(.leftMouseDragged, at: local(80, 80))
+        panel.handlePointer(.leftMouseUp, at: local(80, 80))
+        check(windows == 1 && selectedRect == .zero, "window mode captures the window on click and never draws a region")
+        view.handlePointer(.rightMouseUp, at: CGPoint(x: 30, y: 20))
+        check(picked.count == 3, "the colour picker answers a right click in window mode too")
         panel.apply(mode: .screenshot)
         cancellations = 0
         panel.handlePointer(.leftMouseDown, at: local(30, 20))
         panel.handlePointer(.leftMouseUp, at: local(30, 20))
-        check(selectedRect == .zero && cancellations == 1, "leaving the colour picker does not resurrect its stale highlight")
+        check(selectedRect == .zero && cancellations == 1, "leaving window mode does not resurrect its stale window box")
         panel.deactivate()
         check(!panel.isVisible && NSApp.keyWindow === previousKey, "dismissal leaves keyboard focus unchanged")
         print(failures == 0 ? "All screenshot interaction checks passed" : "\(failures) failures")

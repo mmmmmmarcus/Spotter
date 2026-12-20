@@ -306,25 +306,10 @@ enum Theme {
         /// Fills the selected region so its extent reads without obscuring the source; it follows the border's appearance so both halves of the affordance stay one surface.
         static let screenshotSelectionOverlay = adaptive(
             dark: .white.opacity(0.05), light: .black.opacity(0.05))
-        /// The text-recognition pointer. Orange in both appearances, like the capture blue it sits
-        /// beside: the pointer is what tells the user this capture yields text, not a picture.
-        static let screenshotCrosshairTextFill = adaptive(
-            dark: Color(red: 1, green: 149.0 / 255.0, blue: 0),
-            light: Color(red: 1, green: 149.0 / 255.0, blue: 0))
-        /// Fixed colors from the supplied Union.svg crosshair artwork.
-        static let screenshotCrosshairFill = adaptive(
-            dark: Color(red: 32.0 / 255.0, green: 118.0 / 255.0, blue: 1),
-            light: Color(red: 32.0 / 255.0, green: 118.0 / 255.0, blue: 1))
-        static let screenshotCrosshairOutline = adaptive(dark: .white, light: .white)
-        /// Hover-picked element in the capture blue, one hue in both appearances like the pointer it answers to.
-        static let screenshotElementHighlightBorder = adaptive(
-            dark: Color(red: 32.0 / 255.0, green: 118.0 / 255.0, blue: 1),
-            light: Color(red: 32.0 / 255.0, green: 118.0 / 255.0, blue: 1))
-        static let screenshotElementHighlightFill = adaptive(
-            dark: Color(red: 32.0 / 255.0, green: 118.0 / 255.0, blue: 1).opacity(0.14),
-            light: Color(red: 32.0 / 255.0, green: 118.0 / 255.0, blue: 1).opacity(0.14))
-        static let screenshotCrosshairShadow = adaptive(
-            dark: .black.opacity(0.28), light: .black.opacity(0.28))
+        /// The live W×H readout beside a drag: a dark pill with light digits reads over any captured content in either appearance.
+        static let screenshotSizeLabelBackground = adaptive(
+            dark: .black.opacity(0.65), light: .black.opacity(0.65))
+        static let screenshotSizeLabelText = adaptive(dark: .white, light: .white)
         /// The Notes tint ramp. Each tint keeps its own pair of stops rather than one color at two
         /// alphas: a hue that reads right over the dark window material turns muddy over the light
         /// one, so the light stop is the deeper, less luminous version of the same color.

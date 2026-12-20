@@ -121,56 +121,12 @@ struct ThemeTests {
         check(
             "screenshotSelectionOverlay", Theme.Colors.screenshotSelectionOverlay,
             darkWhite: true, darkAlpha: 0.05, lightWhite: false, lightAlpha: 0.05)
-        let textDark = resolve(Theme.Colors.screenshotCrosshairTextFill, .darkAqua)
-        let textLight = resolve(Theme.Colors.screenshotCrosshairTextFill, .aqua)
-        let cursorOrange = (CGFloat(1.0), CGFloat(149.0 / 255.0), CGFloat(0.0))
         check(
-            "screenshotCrosshairTextFill keeps the OCR-cursor orange in dark",
-            abs(textDark.r - cursorOrange.0) < 0.001
-                && abs(textDark.g - cursorOrange.1) < 0.001
-                && abs(textDark.b - cursorOrange.2) < 0.001
-                && textDark.a == 1)
+            "screenshotSizeLabelBackground", Theme.Colors.screenshotSizeLabelBackground,
+            darkWhite: false, darkAlpha: 0.65, lightWhite: false, lightAlpha: 0.65)
         check(
-            "screenshotCrosshairTextFill keeps the OCR-cursor orange in light",
-            abs(textLight.r - cursorOrange.0) < 0.001
-                && abs(textLight.g - cursorOrange.1) < 0.001
-                && abs(textLight.b - cursorOrange.2) < 0.001
-                && textLight.a == 1)
-
-        let crosshairDark = resolve(Theme.Colors.screenshotCrosshairFill, .darkAqua)
-        let crosshairLight = resolve(Theme.Colors.screenshotCrosshairFill, .aqua)
-        let crosshairBlue = (CGFloat(32.0 / 255.0), CGFloat(118.0 / 255.0), CGFloat(1.0))
-        check(
-            "screenshotCrosshairFill keeps the capture-cursor blue in dark",
-            abs(crosshairDark.r - crosshairBlue.0) < 0.001
-                && abs(crosshairDark.g - crosshairBlue.1) < 0.001
-                && abs(crosshairDark.b - crosshairBlue.2) < 0.001
-                && crosshairDark.a == 1)
-        check(
-            "screenshotCrosshairFill keeps the capture-cursor blue in light",
-            abs(crosshairLight.r - crosshairBlue.0) < 0.001
-                && abs(crosshairLight.g - crosshairBlue.1) < 0.001
-                && abs(crosshairLight.b - crosshairBlue.2) < 0.001
-                && crosshairLight.a == 1)
-        check(
-            "screenshotCrosshairOutline", Theme.Colors.screenshotCrosshairOutline,
+            "screenshotSizeLabelText", Theme.Colors.screenshotSizeLabelText,
             darkWhite: true, darkAlpha: 1.0, lightWhite: true, lightAlpha: 1.0)
-        check(
-            "screenshotCrosshairShadow", Theme.Colors.screenshotCrosshairShadow,
-            darkWhite: false, darkAlpha: 0.28, lightWhite: false, lightAlpha: 0.28)
-        for (token, alpha) in [
-            ("screenshotElementHighlightBorder", CGFloat(1)), ("screenshotElementHighlightFill", CGFloat(0.14)),
-        ] {
-            let color = token == "screenshotElementHighlightBorder"
-                ? Theme.Colors.screenshotElementHighlightBorder : Theme.Colors.screenshotElementHighlightFill
-            for name in [NSAppearance.Name.darkAqua, .aqua] {
-                let value = resolve(color, name)
-                check(
-                    "\(token) keeps the capture blue at \(alpha) alpha in \(name.rawValue)",
-                    abs(value.r - crosshairBlue.0) < 0.001 && abs(value.g - crosshairBlue.1) < 0.001
-                        && abs(value.b - crosshairBlue.2) < 0.001 && abs(value.a - alpha) < 0.01)
-            }
-        }
 
         // Selection must always beat hover, in both appearances — the shared row `fill` precedence
         // is meaningless if the two read the same weight.

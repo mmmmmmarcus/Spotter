@@ -240,6 +240,24 @@ private enum ScreenshotTest {
             ScreenshotWindowCandidate(id: 9, layer: 0, alpha: 1, bounds: .zero).ownerPID == 0,
             "a window candidate without an owner defaults to no Accessibility target")
 
+        // The W×H readout beside a drag.
+        check(ScreenshotGeometry.sizeLabelText(for: CGSize(width: 212.6, height: 314.2)) == "213×314",
+            "the size readout rounds to whole points with a multiplication sign")
+        let labelBounds = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let labelSize = CGSize(width: 60, height: 18)
+        check(ScreenshotGeometry.sizeLabelFrame(size: labelSize, pointer: CGPoint(x: 500, y: 400), within: labelBounds)
+                == CGRect(x: 514, y: 368, width: 60, height: 18),
+            "the size readout sits below-right of the pointer")
+        check(ScreenshotGeometry.sizeLabelFrame(size: labelSize, pointer: CGPoint(x: 980, y: 400), within: labelBounds).maxX
+                == 966,
+            "near the right edge the readout flips to the pointer's left")
+        check(ScreenshotGeometry.sizeLabelFrame(size: labelSize, pointer: CGPoint(x: 500, y: 10), within: labelBounds).minY
+                == 24,
+            "near the bottom edge the readout flips above the pointer")
+        let cornered = ScreenshotGeometry.sizeLabelFrame(
+            size: labelSize, pointer: CGPoint(x: 1000, y: 800), within: labelBounds)
+        check(labelBounds.contains(cornered), "in the top-right corner the readout still stays on the display")
+
         // Hover element picking: leaf-first chain from the Accessibility hit test.
         let pickWindow = CGRect(x: 100, y: 100, width: 800, height: 600)
         let pickPoint = CGPoint(x: 210, y: 215)

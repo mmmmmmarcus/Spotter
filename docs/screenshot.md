@@ -46,17 +46,13 @@ exercises focus preservation, intercepted coordinates, drag clamping and right-b
 Actual preservation of each third-party/system transient surface still requires real-machine testing.
 
 The selection view replaces the system pointer for the bounded session, then restores the exact
-previous cursor on every exit path. The pointers are built once from SF Symbols — `dot.crosshair`
-for the screenshot and OCR modes, `eyedropper` for the colour picker — at 24-point `.medium`, tinted
-`#2076FF` through a palette symbol configuration (OCR keeps the crosshair and only swaps the tint to
-orange). Spotter generates the one-point external white outline by
-stamping the same glyph in white around a 24-step circle before drawing the body on top, so any
-symbol outlines correctly without a hand-transcribed path. A two-point, 28%-black drop shadow sits
-one point below that artwork, with three points of transparent canvas padding keeping the blur
-unclipped. The glyphs are ink-centered in their own canvas, so the hotspot is simply the canvas
-center — except the eyedropper, which samples at its tip: its hotspot is scanned to the solid-ink
-pixel nearest the artwork's bottom-left corner, a scan that survives any SF Symbol redraw while the
-soft shadow stays below the alpha threshold. There is no runtime SVG parsing or
+previous cursor on every exit path. The pointers are macOS's own (owner decision, Dec 2026): the
+**Window and menu screenshot camera** in screenshot and window mode, and the system **I-beam** in OCR
+mode. NSCursor exposes the I-beam but no camera, so `ScreenshotCursor` reads the camera from the same
+HIServices `cursors/screenshotwindow` resource the system screenshot tool draws — its `cursor.pdf`
+and the hotspot in its `info.plist` — and bakes in the drop shadow that plist describes, since a
+plain `NSCursor` image gets none from the window server. A system without that resource logs and
+falls back to the crosshair. There is no
 second overlay-drawn pointer. Cursor rects cover each display and the cursor is set
 on presentation, every inactive-panel mouse move and explicitly during a drag, so Option-key release
 and the previous app's cursor rect cannot reintroduce the arrow before or after mouse-down. Because
@@ -72,25 +68,34 @@ During a drag, the selected rectangle receives a 5% overlay so its extent is
 clear without obscuring the source. The fill remains white on dark and black on light. The selection
 border is opaque neutral gray in both appearances: 72% gray in dark mode and 42% gray in light mode,
 so a black capture background retains a visible boundary. With Rounded Corners on, both that fill and the selection border
-use a four-physical-pixel radius on every display scale. Releasing the button accepts any region at
-least one point in both dimensions. Escape or a zero-area click cancels without touching the
-clipboard — a right click deliberately does not: it is the window capture (below) — and every exit
+use a four-physical-pixel radius on every display scale. While dragging, a small readout beside the pointer shows the region's size in whole points as
+`213×314` — light monospaced digits on a dark pill (`screenshotSizeLabelText` /
+`screenshotSizeLabelBackground`), placed below-right of the pointer and flipped by the pure
+`ScreenshotGeometry.sizeLabelFrame` to whichever side still fits on the display. Releasing the button accepts any region at
+least one point in both dimensions. Escape or a click over nothing cancels without touching the
+clipboard — a right click deliberately does not: it is the colour picker (below) — and every exit
 path restores the cursor when removing the panels. Escape, Space and Tab use transient Carbon
 registrations held only while selection panels exist and released together on every dismissal path.
-The overlay has no `keyDown` responder path. Tab resolves the panel under the pointer and stays inert
-outside screenshot mode or during a drag. The preview thumbnail continues using its own independent
+The overlay has no `keyDown` responder path. The preview thumbnail continues using its own independent
 Return registration. No keyboard monitor remains active after selection ends.
 
-## One picking mode, three outputs
+## Three modes, two keys
 
-Tab captures the whole display the pointer is on — see Whole-screen capture below.
+Every capture starts in screenshot mode, and no mode is sticky across invocations (owner decision,
+Dec 2026, replacing the Space cycle through screenshot → OCR → colour picker):
 
-Space cycles what the session produces — screenshot → OCR → colour picker → back around — as often
-as the user likes, and every capture starts in screenshot mode: no mode is sticky across
-invocations. The gestures live inside the mode rather than being modes themselves: in screenshot
-mode a left drag selects a region, a right click captures the window under the pointer, and each
-Tab captures that whole display. OCR and the colour picker have their own
-sections below.
+| Mode | Enter | Left click | Left drag | Pointer |
+| --- | --- | --- | --- | --- |
+| Screenshot | start, or the active mode's key again | the highlighted element | a region | camera |
+| OCR | **Tab** | the highlighted element's text | a region's text | I-beam |
+| Window | **Space** | the highlighted window, or the display where there is none | — | camera |
+
+The two keys never conflict: Tab always means OCR and Space always means window capture, whatever
+mode is active, and pressing the active mode's own key returns to screenshot mode — so from window
+mode Tab goes straight to OCR, and from OCR Space goes straight to window mode.
+`ScreenshotCaptureMode.toggling(_:)` holds that rule and the interaction harness pins it. A **right
+click samples a colour in every mode** (see Colour picker below). Every mode draws the same
+selection box, whether it outlines a dragged region, an element, a window or a display.
 
 Switching mode swaps the pointer outright rather than animating between symbols. The pointer *is*
 the mode indicator, so it has to be legible the instant the key lands — including for a pointer that
@@ -104,11 +109,12 @@ displays never disagree.
 ## Element picking
 
 In screenshot and OCR mode the selection behaves like a browser's Inspect Element: the element under
-the pointer is outlined in the capture blue (1.5-point border, 14% fill, 4-point radius), and a click
+the pointer is outlined with the drag selection's own box (same border, fill and Rounded Corners
+radius, owner request), and a click
 captures exactly that box from the frozen snapshot — through the same crop, Resolution and Rounded
 Corners path as a dragged region, so OCR reads just that element's text. A press that travels four
 points or more is a region drag instead, and drops the highlight for the rest of that press; a click
-over nothing highlighted still cancels. The colour picker never shows a highlight.
+over nothing highlighted still cancels.
 
 The design is modelled on Grok Bot's Point and Chat, whose macOS path asks its helper for an
 Accessibility hit test (`inspect/element-at-point`) and draws the returned element frame over a
@@ -137,10 +143,12 @@ because a click capture, like a drag, stays on one display.
 
 ## Window capture
 
-A right click captures the window under the pointer instantly — no hover highlight and no
-confirmation pass, because a right click is a fast action, so the hit test runs once at the click
-itself. It is inert mid-drag, outside screenshot mode, and over nothing eligible, which is a no-op
-that leaves the selection up rather than a cancel.
+Space switches to window mode, and Space again returns to region and element picking. In window
+mode the box follows the window under the pointer, hit-tested against the window list taken when the
+selection opened, and a click captures it; dragging draws nothing. Over no eligible window the box
+covers the whole display under the pointer and a click captures that display (see Whole-screen
+capture). The click hit-tests again against a live window list, so it captures exactly what is under
+the pointer at that moment.
 
 Hit testing reads `CGWindowListCopyWindowInfo` (on-screen, desktop elements excluded) and keeps the
 window server's front-to-back order, so the first match under the pointer is the
@@ -164,14 +172,12 @@ failure.
 
 ## Whole-screen capture
 
-Tab captures the whole display the pointer is on, through the same display-capture path a dragged
-region uses with the source rectangle set to the display's full bounds. The Resolution setting
-therefore applies identically, and nothing is rounded: a full display has no corners to clip. That
-also makes it the quickest end-to-end check of the Resolution setting: a Retina capture of a whole
-display should match its framebuffer exactly (point size times backing scale), and `1x` should match
-its point size. Tab answers only in screenshot mode with no drag in flight — whole-screen capture is
-a picture, not an OCR or colour action. The overlay's earlier Liquid Glass corner button is retired:
-the keyboard already owns the gesture, and the crosshair keeps a clean field.
+In window mode, a click where no window is under the pointer captures the whole display, through the
+same display-capture path a dragged region uses with the source rectangle set to the display's full
+bounds. The Resolution setting therefore applies identically, and nothing is rounded: a full display
+has no corners to clip. That also makes it the quickest end-to-end check of the Resolution setting: a
+Retina capture of a whole display should match its framebuffer exactly (point size times backing
+scale), and `1x` should match its point size. Tab no longer captures the display; it is the OCR key.
 
 ## Naming and clipboard history
 
@@ -196,11 +202,9 @@ editor is a deliberate edit of an entry history already holds.
 
 ## Text recognition (OCR mode)
 
-OCR mode turns the selection orange: the pointer keeps the `dot.crosshair` and only changes colour
-to `screenshotCrosshairTextFill`, because text recognition *is* a region drag — the shape says what
-the gesture is and the colour says what comes out of it. The drag behaves exactly as a region drag —
-the two share `isDragSelection`. A right click and Tab are inert here: there is
-no sensible whole-window or whole-display version of "read this bit of text". On release the pixels are captured
+Tab enters OCR mode and Tab again leaves it. The pointer becomes the system I-beam, the sign for
+text. Dragging and element clicks behave exactly as in screenshot mode — the two share
+`isDragSelection` — and a right click still samples a colour. On release the pixels are captured
 only to be read: Vision recognizes the text, the image is dropped, and the text alone goes to the
 clipboard. "Text Copied" reports through the plain command HUD, and a selection with nothing legible
 in it reports "No Text Found" as a no-op without touching the clipboard.
@@ -229,12 +233,11 @@ ordering, the empty cases and the heading-versus-body grouping.
 
 ## Colour picker
 
-The third Space stop samples a colour instead of pixels or text. The pointer becomes an eyedropper
-whose hotspot is its tip, a left click reads the point under it, and the value lands on the
-clipboard as uppercase `#RRGGBB` — confirmed by a "Copied #A1B2C3" command HUD. Dragging and right
-clicks are inert; Escape still cancels. There is no loupe: click-to-copy ships first, and a zoomed
-preview would need live screen streaming that the idle-between-invocations architecture deliberately
-avoids.
+The colour picker is a gesture rather than a mode (owner decision, Dec 2026): in every mode a right
+click reads the point under the pointer, and the value lands on the clipboard as uppercase
+`#RRGGBB` — confirmed by a "Copied #A1B2C3" command HUD. It is inert mid-drag. There is no loupe:
+click-to-copy ships first, and a zoomed preview would need live screen streaming that the
+idle-between-invocations architecture deliberately avoids.
 
 The sample is one point cropped from the frozen display and downsampled to `1x` regardless of the
 Resolution setting. It never includes the selection overlay and needs no delayed screen read. The pure `ScreenshotColorSampler` converts the pixel to sRGB before
