@@ -145,14 +145,6 @@ Black at a given alpha reads heavier than white, so the light column is a tuned 
 `glassFrost` is the one token that stays white in both: it brightens the glass, and a dark tint over
 light glass reads as a shadow rather than frost.
 
-The Notes tint ramp is the one hued family, reached through `noteTintAccent(_:)` (the opaque swatch
-and list dot) and `noteTintWash(_:)` (the same hue at 0.24 dark / 0.16 light, laid over the Note
-window). It is not a single color at two alphas: each of the nine tints keeps its own pair of stops,
-because a hue bright enough over the dark window material goes muddy over the light one, so the light
-stop is the deeper, less luminous version of the same color. `Tools/theme-test.swift` pins both.
-Notes' Lined Paper adds `notePaperBackground`, `notePaperRule` and `notePaperMargin` (Clackety Clack's
-opaque page, blue rule and red margin stops) plus `notePaperTintedRule` and
-`notePaperTintedMargin(_:)` for a tinted page; `Tools/theme-test.swift` pins their stops too.
 
 Beyond these, `.primary`/`.secondary`/`.tertiary` foreground styles are fine for SF Symbols — they
 resolve against the environment. **Selection always beats hover** when a row is both, in both
@@ -525,8 +517,8 @@ only when it tells the user something that changes — a version, a timestamp, a
 a granted/denied state, an error. A line that would read identically on a fresh install forever is
 gone: the control's own label and position say what it does. Two deliberate exceptions stay,
 because they are statements of what Spotter does with the user's data rather than descriptions of a
-control — File Search's *What Is Searched* card and Notes'
-*One Markdown file per note* callout — as do About's licence callout and the key rows that name a
+control — File Search's *What Is Searched* card
+— as do About's licence callout and the key rows that name a
 network provider and what is billed (Translate, OpenRouter). Onboarding is outside this rule; its
 whole job is to explain.
 
@@ -569,39 +561,6 @@ uses the shared plugin list for browser-search failures, and Translate uses it f
 one-row-per-target translation rows, which are the one place a palette row carries no title line
 limit.
 
-Notes is the floating-workspace reference. It opts the shared auxiliary window into `.floating`,
-transparent rendering, resizing and all-Spaces visibility while `AuxWindowController` remains the
-owner. It opens as a 440-point editor with four matching 20-point continuous corners; the native
-backdrop stays clear while its host neutralizes the safe-area inset, so the clipped Note material is
-the only rounded surface and fills one seamless title bar behind a custom close button.
-Minimize and zoom stay hidden. Direct Note markers are centered in that toolbar, with New Note
-and the native options menu on the right. The Notes list overlay is removed. The window keeps the
-user's size while the overlay-scrolling `NSTextView` presents live Markdown and handles common
-formatting shortcuts. Inline spans are styled through
-the text storage's attributes, so a heading's line box and caret grow with it — temporary layout-manager
-attributes are drawing-only and would leave both at body height. Heading and inline Markdown markers
-stay collapsed even while their content is selected, so the workspace reads as a visual editor while
-its plain source remains portable Markdown. List continuation lines align to the first line's text
-using the measured width of the rendered bullet, number or checkbox rather than a fixed indent. A
-selected range exposes the native editor context menu:
-Copy, Paste, Bold and Italic, followed by a visible Format section with Text, H1, H2, H3, numbered-list
-and bulleted-list choices that replace the current paragraph style instead of stacking Markdown
-prefixes. A block's fill is instead painted
-behind the text by `NoteLayoutManager`: a
-`controlSurface` panel at `card` radius behind a fenced code block, a 2-point `border` bar beside a
-blockquote, and a `separator` hairline across a horizontal rule. Those are the same tokens AI Chat's
-rendered replies use, so a code block reads the same in both surfaces. Notes has no separate title
-input, formatting buttons, preview mode or bottom status row; persistence remains automatic.
-The Note window keeps the frame the user dragged and never changes size for typing, navigation or
-Note menus. The native overlay scroller appears only when content exceeds that user-sized
-viewport. Switching Notes fades in the heading and body together over 160 ms while translating eight
-points from the navigation side to rest, with no overshoot or return trip. The transform is confined
-to the native editor's presentation layer. The toolbar stays fixed and Reduce Motion switches immediately. The toolbar options menu owns tint, three transparency presets and the Plain / Lined Paper background (see `docs/notes.md`). Notes Settings owns the chosen
-Markdown sync folder, status and manual sync action; Note content stays out of automatic Settings
-Sync but remains included in manual backups.
-The heading stays in TextKit throughout the switch; there is no separate morph overlay or delayed
-handoff to the native glyphs. The fade changes drawing only, preserving the fixed window frame.
-
 The calculator's inline `CalculatorCard` reuses this card language (`cardFill` + `cardStroke`) rather than the row language, since it's a highlighted answer, not a list item. A value answer is normally a **two-column** layout: a source column (input echo) and a target column (result), separated by a centered `arrow.right` glyph (no divider line). A plugin result may add one companion column; World Clock uses it for the local system time after the requested city's time. Each column optionally carries a word-name **badge pill** beneath its value (`keyCap` font, `controlSurface` fill, `keyCap` radius) — `Expression`→`Result` for scalar arithmetic, unit or currency names for typed results (`Expression`→`Kilograms`), and moment labels for a date/time calc (`12:18 AM`→`9:00 AM`, `Friday, 24 July`→`Friday, 9 April, 2027`). A trailing operator keeps the last complete result and its badge visible while the next operand is being typed.
 
 ---
@@ -627,8 +586,8 @@ controls carry explicit accessible names. Text and secure fields inside labelled
 own label and use `prompt` for examples, so a populated field never displays a second sample value.
 
 Permissions includes Location using the existing weather authorization publisher; opening this
-page does not create a location manager or request a fix. Backup keeps its export/import summary and
-Notes Sync row with a route to Notes Settings. The separate privacy and device-local exclusions
+page does not create a location manager or request a fix. Backup keeps its export/import summary.
+The separate privacy and device-local exclusions
 callout cards are omitted.
 
 AI Chat publishes streaming draft text at most every 33 ms. The same assistant row grows while generating; scrolling follows it only while near the bottom. Completed or stopped replies use the existing Markdown renderer.
@@ -656,7 +615,7 @@ its compact city/time strip retains every saved city. Searching fades nonmatchin
 while preserving their positions; event selection and activation use matching events only.
 Return opens Google Calendar's event link or, when unavailable, its date. It uses existing
 semantic Theme colors and never changes the Palette frame.
-Calendar page turns share Note's 160 ms ease-out fade and eight-point translation, with the header fixed
+Calendar page turns use a 160 ms ease-out fade and eight-point translation, with the header fixed
 and Reduce Motion respected. Both use `Theme.Animation.pageSwitch` for their duration.
 Schedule's Command-plus/minus hour-grid zoom animates around the visible center time. Arrow navigation
 reveals offscreen events without recentering already visible ones. Space or a three-second event hover
@@ -666,11 +625,6 @@ Preview and zoom animations honor Reduce Motion.
 Music keeps its cover at rest. Hover crossfades to Calendar-style text: a top-left song title and
 bottom-left artist on the standard card surface. There are no transport controls; clicking anywhere
 on the card opens Apple Music and dismisses the Palette.
-
-Notes use directly clickable title-Emoji markers (14.4-point glyphs, 32-point hit targets, 8-point
-spacing) in a horizontally scrollable toolbar. There is no Notes list overlay. New Note sits left
-of the native ellipsis menu, which contains color, three transparency presets, Background and Delete Note.
-New Note and the menu share plain button styling and a fixed 24-point circular glass frame.
 
 Settings list creation actions live in trailing-aligned section footers below their list cards,
 using `SettingsListActions` while keeping the existing button labels and styles. This covers AI
@@ -831,9 +785,9 @@ native Regular glass, vertical gradient and height. The native panel backing cov
 composer while history is visible; each capsule provides its own glass, leaving the gaps transparent.
 Expanded toolbar controls retain tinted native glass. Session capsules show a single title and icon.
 
-Quick AI Chat and floating Notes explicitly use AppKit managed collection behavior and participate
-in window cycling, so their floating level does not default to hiding them in Mission Control.
-They retain their existing all-Spaces and full-screen auxiliary behavior. History selection preserves the expanded width and bottom edge when screen space allows.
+Quick AI Chat explicitly uses AppKit managed collection behavior and participates
+in window cycling, so its floating level does not default to hiding it in Mission Control.
+It retains its existing all-Spaces and full-screen auxiliary behavior. History selection preserves the expanded width and bottom edge when screen space allows.
 
 History capsules have solid black backgrounds; the bottom input retains its gradient. History stays in the right control group after opening a session. A selected capsule shares its background geometry with the chat surface during the transition, with opacity-only motion reduction.
 

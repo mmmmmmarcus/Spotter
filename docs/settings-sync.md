@@ -5,15 +5,10 @@ Settings → Backup groups manual export/import and automatic sync in one **Sync
 settings file. **The user chooses the folder; Spotter owns the file name inside it**
 (`Spotter Settings.json`), so there is one control for both directions and the folder's contents
 decide which one runs: a settings file already there is validated and applied before the path is
-persisted, and a folder that definitively has none gets a fresh one written from the live non-Note
+persisted, and a folder that definitively has none gets a fresh one written from the live
 state.
 
-Manual backup and automatic sync share the human-readable `SettingsBackup` format, but manual
-exports/imports include Notes for disaster recovery while automatic Settings Sync always omits and
-ignores Note content. Notes has its own replication — a user-chosen folder of Markdown files, under
-Settings → Plugins → Notes — whose path is device-local and never travels here; only the Notes
-window-transparency preference belongs to trusted Settings state.
-
+Manual backup and automatic sync share the human-readable `SettingsBackup` format.
 The folder can be anywhere. When it is inside iCloud Drive, macOS transports the file to the user's
 other Macs; Settings Sync itself uses no network service or CloudKit records.
 
@@ -142,7 +137,6 @@ derive "answered" from the restored grant.
 | Kill Process: sort, grouping, search fields, prioritization, PID/path columns, refresh interval | `pluginPrefs.killProcess.*` |
 | Screenshot: rounded corners, capture scale, file format, window shadow, hiding Spotter windows, preview duration | `pluginPrefs.screenshot.*` |
 | Window Management: gap, cycle on repeat | `pluginPrefs.windowManagement.*` |
-| Notes window transparency | `pluginPrefs.note.windowTransparency` |
 | World Clock cities | `worldClockCities` |
 | Quicklinks | `quicklinks` |
 | Snippets prefix and rules | `textReplacement.prefix`, `.rules` |
@@ -167,7 +161,7 @@ an older build reading a new file keeps them.
 `frequentEmoji`, `launcherRanking`. Done and Failed notifications stay process-local and are ignored
 on import, including legacy snapshots. Local terminal notifications survive unrelated sync until
 dismissed; successful notifications clear after being shown in the empty launcher and closing it.
-Manual backups additionally contain `notes` and the selected note, and `clipboardHistory` (text and
+Manual backups additionally contain `clipboardHistory` (text and
 image rows, pinned state and image bytes).
 
 **Clipboard history does not sync** (owner decision, Dec 2026). Its image bytes made the snapshot
@@ -187,8 +181,6 @@ None of this travels, and each has its own reason.
 | Plugin enable state | There is none — a plugin cannot be disabled. |
 | `palettePositionX` / `palettePositionY` | the palette's concrete screen point; display geometry differs per Mac. The *preference* (`remembersPalettePosition`) does sync. |
 | `settings-sync.file-path`, `settings-sync.enabled` | the path to this very file, and with it the folder the user chose. A path from another Mac points at nothing, or at the wrong thing. |
-| `note.folder-sync.folder-path`, `note.folder-sync.adoption-pending` | the Notes folder is the other synchronization path, and choosing it is its own consent act. Adoption runs once per Mac. |
-| Note content and `note.selected-id` | `NoteFolderSyncManager` owns per-Note replication through that folder; typing must never rewrite the larger Settings file, and an incoming snapshot must never replace Notes. Manual backups still include them. |
 | `dashboard-widgets.uptime-day`, `-keys`, `-clicks`, `-session-start` | daily key/click tallies are a measurement of *this* Mac, not a setting. The consent flag does sync. |
 | The located weather place, and `dashboard-widgets.clock-time-zone` derived from it | a coordinate describes the Mac it was measured on. With manual city entry gone there would be nothing to correct an imported one with, so each Mac locates itself and an unlocatable one keeps its *own* saved zone. Consent and unit do sync. |
 | `update.last-check` | when this Mac last asked. Merging it would either suppress a due check or force a redundant one. |
@@ -204,7 +196,6 @@ None of this travels, and each has its own reason.
 | Semantic clipboard search consent, models and vectors | a large model download is consented per Mac; vectors are derived and rebuilt. |
 | `local-ai.executable-paths` | paths to local CLI executables differ per Mac. |
 | The recognized text from images & PDFs | derived and rebuilt by each Mac's indexer; only the preference syncs. |
-| The retired CloudKit Notes engine's local state | the pipeline has no entry point; a v3 file carrying `note.iCloudSyncEnabled` is ignored on decode and can never start it. |
 
 Runtime executors, in-flight requests and temporary files are not backup state either.
 
@@ -247,7 +238,7 @@ Fresh installs still default every network feature to off; trusting a sync file 
 a backup is the consent act that may restore its saved toggles and keys. Requests continue to re-check
 their owning consent flag around every network call and use private cacheless sessions.
 
-Settings-originated export, import and folder pickers are attached sheets. Cancelling restores the originating window, including when a floating Note is open. Palette-originated operations retain their modal fallback. Backup explains the content scope and links directly to Notes Settings.
+Settings-originated export, import and folder pickers are attached sheets. Cancelling restores the originating window. Palette-originated operations retain their modal fallback. Backup explains the content scope.
 
 Backup also imports Snippets and Quicklinks from Raycast v2+ `.rayconfig` exports. The passphrase is
 used locally for scrypt plus AES-GCM decryption, and gzip payloads have explicit expansion limits.

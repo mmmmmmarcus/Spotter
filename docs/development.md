@@ -82,47 +82,13 @@ Xcode, prefix with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` (t
 [XcodeGen](https://github.com/yonaskolb/XcodeGen) — after changing project settings in `project.yml`,
 run `xcodegen generate` and commit the result.
 
-No channel carries the restricted CloudKit entitlement: Notes' iCloud pipeline is retired, so a
+No channel carries the restricted CloudKit entitlement. A
 Release build signs with the Developer ID certificate alone and embeds no provisioning profile.
-Nothing in the repository registers an App ID or an iCloud container any more. Pure Note
-merge/tombstone coverage remains available without an iCloud account.
-
 One `project.yml` trap worth knowing: the app icon is the Icon Composer bundle `Spotter/spotter.icon`,
 which is a *directory*. It must stay excluded from the recursive `sources` walk and added back as a
 single `type: file` entry in the resources phase — without that XcodeGen registers its inner files as
 loose resources, `actool` never compiles the icon, and the app ships with the generic placeholder
 (no `CFBundleIconName` at all). `ASSETCATALOG_COMPILER_APPICON_NAME: spotter` resolves it.
-
-### iOS Notes app
-
-`SpotterNotes` is a second target in the same project: the Notes feature alone, for iPhone and iPad,
-compiled from the same Foundation-only Notes sources as the Mac. Everything about it is in
-[ios-notes.md](ios-notes.md).
-
-```sh
-# Simulator build; the named device needs an installed iOS 26+ simulator runtime.
-xcodebuild -project Spotter.xcodeproj -scheme SpotterNotes -configuration Debug \
-    -destination 'platform=iOS Simulator,name=iPhone 16 Pro' \
-    -derivedDataPath build/DerivedData build
-
-# Compile for any simulator when no matching runtime is installed.
-xcodebuild -project Spotter.xcodeproj -scheme SpotterNotes -configuration Debug \
-    -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData build
-
-# Unsigned Release, to prove the archive configuration compiles.
-xcodebuild -project Spotter.xcodeproj -scheme SpotterNotes -configuration Release \
-    -destination 'generic/platform=iOS' -derivedDataPath build/DerivedData \
-    CODE_SIGNING_ALLOWED=NO build
-```
-
-`xcodebuild` checks a simulator against the target's iOS 26.0 deployment target before it reads
-command-line overrides, so an older runtime is refused by name; `generic/platform=iOS Simulator`
-still compiles. The target overrides the project's manual Developer ID signing in both
-configurations with automatic **Apple Development** signing for team `Q9MD524YL5`, so a device build
-or an archive needs that team signed in to Xcode — which registers the `com.spotter.app1.ios` App ID
-on first use, with no capabilities and no iCloud container. It has its own `CURRENT_PROJECT_VERSION`
-for TestFlight build numbers and inherits `MARKETING_VERSION`. Nothing installs an iOS build, the
-`Spotter` scheme builds only the Mac app, and the release workflow is untouched.
 
 ### Local dev builds install as the one Spotter.app
 
@@ -131,7 +97,7 @@ example `1.4.9-dev`). Public **stable** builds use the same base version without
 never published. Both builds produce **`Spotter.app`**, bundle id `com.spotter.app1`, so a rebuild keeps every persisted
 thing keyed by bundle id: `~/Library/Preferences/<id>.plist` (settings + hotkey bindings),
 `~/Library/Caches/<id>/` (clipboard history, calculator history, exchange rates, frequent emoji),
-`~/Library/Application Support/<id>/` (the onboarding marker, Notes data and Quicklinks), the `SMAppService`
+`~/Library/Application Support/<id>/` (the onboarding marker and Quicklinks), the `SMAppService`
 login item. macOS separately owns privacy grants; a matching bundle identifier alone does not
 preserve them when the signing requirement changes.
 
@@ -187,9 +153,6 @@ beyond the synchronized version fallback:
 ```sh
 scripts/release.sh prepare <x.y.z>
 ```
-
-The `note-editor` harness also exercises the real AppKit editor's marked-text lifecycle without
-opening a window or using the installed app's data.
 
 Individual standalone harnesses:
 
@@ -276,22 +239,6 @@ swiftc -swift-version 6 \
 swiftc -swift-version 6 Spotter/Plugins/Translate/TranslateTypes.swift \
     Spotter/Plugins/Translate/AppleTranslator.swift Tools/apple-translate-test.swift \
     -o /tmp/apple-translate-test && /tmp/apple-translate-test
-swiftc -swift-version 6 Spotter/Plugins/Note/NoteEngine.swift Spotter/Plugins/Note/NoteStore.swift \
-    Spotter/Plugins/Note/NoteSyncDocument.swift Spotter/Plugins/Note/NoteFolderDocument.swift \
-    Spotter/Plugins/Note/NoteFolderIO.swift Spotter/Plugins/Note/NoteSwipeNavigation.swift \
-    Tools/note-test.swift -o /tmp/note-test && /tmp/note-test
-swiftc -swift-version 6 Spotter/Core/Theme.swift Spotter/Core/LocalTextPasteTarget.swift \
-    Spotter/Plugins/Note/NoteEngine.swift Spotter/Plugins/Note/NoteMarkdownEditor.swift \
-    Spotter/Plugins/Note/NoteSwipeNavigation.swift Spotter/Plugins/Note/NotePaperRules.swift \
-    Spotter/Core/Calculator/*.swift \
-    Spotter/Plugins/CurrencyConversion/CalcCurrency.swift \
-    Spotter/Plugins/CurrencyConversion/CurrencyData.generated.swift \
-    Tools/note-editor-test.swift -o /tmp/note-editor-test && /tmp/note-editor-test
-swiftc -swift-version 6 Spotter/Plugins/Note/NoteEngine.swift SpotterNotes/NoteInputRules.swift \
-    SpotterNotes/NoteSwitchMotion.swift Spotter/Core/Calculator/*.swift \
-    Spotter/Plugins/CurrencyConversion/CalcCurrency.swift \
-    Spotter/Plugins/CurrencyConversion/CurrencyData.generated.swift \
-    Tools/note-ios-test.swift -o /tmp/note-ios-test && /tmp/note-ios-test # iOS editor input rules
 swiftc -swift-version 6 Spotter/Plugins/TextReplacement/TextReplacementEngine.swift \
     Spotter/Plugins/TextReplacement/TextReplacementStore.swift Tools/text-replacement-test.swift \
     -o /tmp/text-replacement-test && /tmp/text-replacement-test
@@ -323,7 +270,7 @@ swiftc -swift-version 6 Spotter/Plugins/DashboardWidgets/DashboardWidgetsEngine.
     -o /tmp/dashboard-widgets-test && /tmp/dashboard-widgets-test # arrangement, clock hands, weather codes, music parsing, battery scans + merge, Finder selection
 swiftc -swift-version 6 Spotter/Plugins/Uptime/UptimeEngine.swift Tools/uptime-test.swift \
     -o /tmp/uptime-test && /tmp/uptime-test                       # session rollover + input tallies
-swiftc -swift-version 6 Spotter/Core/Theme.swift Spotter/Plugins/Note/NoteEngine.swift \
+swiftc -swift-version 6 Spotter/Core/Theme.swift \
     Tools/theme-test.swift \
     -o /tmp/theme-test && /tmp/theme-test                         # light/dark token ramp
 swiftc -swift-version 6 Spotter/Plugins/Quicklinks/QuicklinkTypes.swift \
@@ -381,13 +328,6 @@ target-language and prompt logic without sending text over the network or openin
 
 The `note-ios` harness runs the iOS editor's pure input rules and accessory-bar commands on macOS,
 with the real engine and calculator and without UIKit or a simulator.
-
-The Notes harness compiles the real Foundation-only model, store, merge rules and Markdown transformer.
-It validates derived titles/previews, UTF-16 selections, formatting toggles and replacements,
-H1/H2/H3/Text conversion, adjacent-note navigation, ASCII and Chinese-bracket checklist input,
-empty-Note deletion tombstones, window-transparency persistence,
-deterministic CloudKit conflict resolution and atomic persistence against a temporary archive without
-opening a window, contacting iCloud or touching the user's notes file.
 
 The Text Replacement harness compiles the real pure matcher and persisted store. It validates
 case-insensitive trigger matching, bounded suffix retention, backspace behavior, conflict rejection
@@ -619,7 +559,7 @@ lines exact, 97% character accuracy, reading order, clean lines and an empty res
 ### Screenshot focus regression
 
 ```sh
-swiftc -swift-version 6 Spotter/Core/Theme.swift Spotter/Plugins/Note/NoteEngine.swift \
+swiftc -swift-version 6 Spotter/Core/Theme.swift \
     Spotter/Core/AppLog.swift Spotter/Plugins/Screenshot/ScreenshotGeometry.swift \
     Spotter/Plugins/Screenshot/ScreenshotElementPicker.swift \
     Spotter/Plugins/Screenshot/ScreenshotCursor.swift \
@@ -697,19 +637,8 @@ classification. Image failure logs are bounded and omit file paths/content. Scre
 tests cover the live overlay's pointer route; they do not establish real-machine Notification Center
 or cross-version TCC retention.
 
-Notes native copy/paste preserves list Markdown. Pasting a list block into an empty continued item
-(or replacing its entire body) replaces that destination marker, preventing literal duplicate task,
-bullet or number prefixes. Plain text, partial selections, occupied items and fenced code retain
-normal paste behavior. The note-editor harness exercises native copy/readSelection with an isolated
-pasteboard, binding updates and single-step undo.
-
 Clipboard search caches related-result identities with its rows, restoring the Related Results grouping
 after empty browsing and a repeated query. The semantic harness covers this cache round trip.
-
-The Notes harness also checks ID-based folder migration, repeated title edits without filename churn,
-duplicate cleanup and explicit deletion through an injected temporary Trash, stale-plan rejection,
-failed Trash preservation, filename-cycle recovery and protected ID paths. It never alters real Notes
-or the user's Trash.
 
 The Raycast bridge suite (`scripts/test-raycast.sh`) also compiles `ExtensionKeepAwake.swift` and
 `BackgroundTaskStore.swift`. Coffee tests launch short-lived native caffeinate children to check

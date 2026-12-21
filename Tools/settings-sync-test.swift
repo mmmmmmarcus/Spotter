@@ -177,8 +177,6 @@ struct SettingsSyncTests {
                 definitionPrompt: "define this", grammarPrompt: "fix this"),
             windowManagement: SettingsBackupPluginPrefs.WindowManagement(
                 gap: 8, cycleOnRepeat: true),
-            note: SettingsBackupPluginPrefs.Note(
-                windowTransparency: 0.25, autoWindowSizing: false, backgroundStyle: "linedPaper"),
             raycastExtensions: SettingsBackupPluginPrefs.RaycastExtensions(
                 packageManager: "pnpm",
                 appearances: ["github": SettingsBackupPluginPrefs.RaycastExtensions.Appearance(
@@ -233,8 +231,6 @@ struct SettingsSyncTests {
         precondition(
             encode(decodedPrefs) == encode(prefs),
             "a plugin preference did not survive encode → decode")
-        precondition(decodedPrefs.note?.windowTransparency == 0.25)
-        precondition(decodedPrefs.note?.backgroundStyle == "linedPaper")
         precondition(decodedSettings.clipboardTextSearch == true)
         let raycast = decodedPrefs.raycastExtensions
         precondition(raycast?.packageManager == "pnpm")
@@ -280,12 +276,8 @@ struct SettingsSyncTests {
         let olderPrefs = try! decode(SettingsBackupPluginPrefs.self,
             from: try! JSONSerialization.data(withJSONObject: prefs))
         precondition(olderPrefs.raycastExtensions == nil, "old snapshots must leave Raycast preferences alone")
-        precondition(olderPrefs.note?.windowTransparency == 0.25)
-        let preBackground = try! decode(SettingsBackupPluginPrefs.self,
+        _ = try! decode(SettingsBackupPluginPrefs.self,
             from: Data(#"{"note":{"windowTransparency":0.45}}"#.utf8))
-        precondition(preBackground.note?.windowTransparency == 0.45)
-        precondition(preBackground.note?.backgroundStyle == nil,
-            "a snapshot without a Note background leaves the local choice alone")
         let partial = try! decode(SettingsBackupPluginPrefs.self,
             from: Data(#"{"raycastExtensions":{"packageManager":"bun"}}"#.utf8))
         precondition(partial.raycastExtensions?.packageManager == "bun")

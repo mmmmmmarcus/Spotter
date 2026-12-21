@@ -104,16 +104,6 @@ struct SettingsBackupPluginPrefs: Codable, Sendable {
         var gap: Int?
         var cycleOnRepeat: Bool?
     }
-    struct Note: Codable, Sendable {
-        // A file written before Notes moved to a folder carries `iCloudSyncEnabled`. It is
-        // neither written nor read now: an old snapshot can never start the dormant CloudKit
-        // engine, and the Notes folder is a device-local path that does not travel.
-        var windowTransparency: Double?
-        // Retained only so older v3 files decode; Note windows are now always user-sized.
-        var autoWindowSizing: Bool?
-        // A plain string, so a style from a newer build is dropped on apply rather than failing the decode.
-        var backgroundStyle: String? = nil
-    }
     struct RaycastExtensions: Codable, Sendable {
         // Plain strings, so a tint from a newer palette is dropped on apply rather than failing the whole decode.
         struct Appearance: Codable, Sendable {
@@ -128,7 +118,6 @@ struct SettingsBackupPluginPrefs: Codable, Sendable {
     var screenshot: Screenshot?
     var selectionTools: SelectionTools?
     var windowManagement: WindowManagement?
-    var note: Note?
     var raycastExtensions: RaycastExtensions?
     // Decode-only migration from development builds that briefly classified Dashboard as a plugin.
     var dashboardWidgets: SettingsBackupData.DashboardWidgets?

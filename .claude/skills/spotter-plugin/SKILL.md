@@ -27,7 +27,7 @@ Use these reference implementations:
 - `Clipboard/` for lifecycle and permissions.
 - `KillProcess/` for a process-action palette screen.
 - `CurrencyConversion/` for consent-gated network access.
-- `Note/` for a justified sustained-workspace window.
+- `Screenshot/` for a dedicated canvas window.
 - `ImageModification/` for direct commands and off-main processing.
 
 ## Preserve the plugin architecture

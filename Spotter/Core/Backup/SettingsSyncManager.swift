@@ -157,7 +157,7 @@ final class SettingsSyncManager: ObservableObject {
         stopWatching()
         await workTask?.value
         try Task.checkCancellation()
-        _ = await backup.apply(to: core, mode: .replace, notes: .exclude)
+        _ = await backup.apply(to: core, mode: .replace)
         let captured = try await capture(core: core)
         let effectiveData = captured.data
         try Task.checkCancellation()
@@ -340,7 +340,7 @@ final class SettingsSyncManager: ObservableObject {
                 isWorking = false
             }
             _ = await changes.apply(
-                to: core, mode: .replace, notes: .exclude)
+                to: core, mode: .replace)
             try Task.checkCancellation()
             let effective = try await capture(core: core)
             let effectiveData = effective.data

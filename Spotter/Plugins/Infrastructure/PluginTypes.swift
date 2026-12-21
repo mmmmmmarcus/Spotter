@@ -20,7 +20,6 @@ struct PluginID: RawRepresentable, Hashable, Codable, Sendable, Identifiable {
     /// Display-named "Search"; the raw value predates the split that gave translation its own plugin.
     static let selectionTools = PluginID(rawValue: "selection-tools")
     static let translate = PluginID(rawValue: "translate")
-    static let note = PluginID(rawValue: "note")
     static let quicklinks = PluginID(rawValue: "quicklinks")
     static let aiChat = PluginID(rawValue: "ai-chat")
     static let commands = PluginID(rawValue: "commands")

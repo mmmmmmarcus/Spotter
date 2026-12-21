@@ -37,9 +37,6 @@ TESTS=(
     translate
     apple-translate
     translation-alignment
-    note
-    note-editor
-    note-ios
     text-replacement
     settings-sync
     update
@@ -265,32 +262,6 @@ run_harness() {
                 Spotter/Plugins/Translate/TranslateResults.swift \
                 Tools/translate-test.swift -o "$output" && "$output"
             ;;
-        note)
-            swiftc -swift-version 6 Spotter/Plugins/Note/NoteEngine.swift \
-                Spotter/Plugins/Note/NoteStore.swift Spotter/Plugins/Note/NoteSyncDocument.swift \
-                Spotter/Plugins/Note/NoteFolderDocument.swift \
-                Spotter/Plugins/Note/NoteFolderIO.swift \
-                Spotter/Plugins/Note/NoteSwipeNavigation.swift \
-                Spotter/Plugins/Note/NotePaperRules.swift \
-                Tools/note-test.swift -o "$output" && "$output"
-            ;;
-        note-editor)
-            swiftc -swift-version 6 Spotter/Core/Theme.swift Spotter/Core/LocalTextPasteTarget.swift \
-                Spotter/Plugins/Note/NoteEngine.swift Spotter/Plugins/Note/NoteMarkdownEditor.swift \
-                Spotter/Plugins/Note/NoteSwipeNavigation.swift Spotter/Plugins/Note/NotePaperRules.swift \
-                Spotter/Core/Calculator/*.swift \
-                Spotter/Plugins/CurrencyConversion/CalcCurrency.swift \
-                Spotter/Plugins/CurrencyConversion/CurrencyData.generated.swift \
-                Tools/note-editor-test.swift -o "$output" && "$output"
-            ;;
-        note-ios)
-            swiftc -swift-version 6 Spotter/Plugins/Note/NoteEngine.swift \
-                SpotterNotes/NoteInputRules.swift SpotterNotes/NoteSwitchMotion.swift \
-                Spotter/Core/Calculator/*.swift \
-                Spotter/Plugins/CurrencyConversion/CalcCurrency.swift \
-                Spotter/Plugins/CurrencyConversion/CurrencyData.generated.swift \
-                Tools/note-ios-test.swift -o "$output" && "$output"
-            ;;
         text-replacement)
             swiftc -swift-version 6 Spotter/Plugins/TextReplacement/TextReplacementEngine.swift \
                 Spotter/Plugins/TextReplacement/TextReplacementStore.swift \
@@ -340,7 +311,7 @@ run_harness() {
                 Spotter/Plugins/SFSymbols/SFSymbolStore.swift Spotter/Plugins/SFSymbols/SFSymbolCLI.swift Tools/sf-symbols-test.swift -o "$output" && "$output"
             ;;
         quick-ai-chat)
-            swiftc -swift-version 6 Spotter/Core/WindowDragCursor.swift Spotter/Core/PaletteDragHandle.swift Spotter/Core/Theme.swift Spotter/Plugins/Note/NoteEngine.swift \
+            swiftc -swift-version 6 Spotter/Core/WindowDragCursor.swift Spotter/Core/PaletteDragHandle.swift Spotter/Core/Theme.swift \
                 Spotter/Plugins/AIChat/AIModelChoice.swift \
                 Spotter/Plugins/AIChat/AIChatTypes.swift \
                 Spotter/Plugins/AIChat/AISpellingResponse.swift \
@@ -356,7 +327,7 @@ run_harness() {
                 Tools/ai-attachments-test.swift -o "$output" && "$output"
             ;;
         ai-markdown)
-            swiftc -swift-version 6 Spotter/Core/Theme.swift Spotter/Plugins/Note/NoteEngine.swift \
+            swiftc -swift-version 6 Spotter/Core/Theme.swift \
                 Spotter/Plugins/AIChat/AIChatLink.swift Tools/ai-markdown-test.swift -o "$output" && "$output"
             ;;
         ai-chat)
@@ -398,7 +369,6 @@ run_harness() {
             ;;
         theme)
             swiftc -swift-version 6 Spotter/Core/Theme.swift \
-                Spotter/Plugins/Note/NoteEngine.swift \
                 Tools/theme-test.swift -o "$output" && "$output"
             ;;
         quicklink)
@@ -419,7 +389,7 @@ run_harness() {
                 -o "$output" && "$output"
             ;;
         screenshot-interaction)
-            swiftc -swift-version 6 Spotter/Core/Theme.swift Spotter/Plugins/Note/NoteEngine.swift \
+            swiftc -swift-version 6 Spotter/Core/Theme.swift \
                 Spotter/Core/AppLog.swift Spotter/Plugins/Screenshot/ScreenshotGeometry.swift \
                 Spotter/Plugins/Screenshot/ScreenshotElementPicker.swift \
                 Spotter/Plugins/Screenshot/ScreenshotCursor.swift \

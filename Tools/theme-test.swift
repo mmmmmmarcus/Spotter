@@ -147,11 +147,9 @@ struct ThemeTests {
             "brand stays fixed across appearances",
             resolve(Theme.Colors.brand, .darkAqua) == resolve(Theme.Colors.brand, .aqua))
 
-        // The Notes tint ramp: every tint carries a distinct pair of stops, and its wash stays far
-        // enough under the swatch that editor text never has to compete with it.
-        for tint in NoteTint.allCases {
-            let accentDark = resolve(Theme.Colors.noteTintAccent(tint), .darkAqua)
-            let accentLight = resolve(Theme.Colors.noteTintAccent(tint), .aqua)
+        for tint in CalendarTint.allCases {
+            let accentDark = resolve(Theme.Colors.calendarAccent(tint), .darkAqua)
+            let accentLight = resolve(Theme.Colors.calendarAccent(tint), .aqua)
             check(
                 "\(tint.rawValue) accent is opaque in both appearances",
                 accentDark.a == 1 && accentLight.a == 1)
@@ -159,56 +157,15 @@ struct ThemeTests {
                 "\(tint.rawValue) accent takes a deeper stop in light",
                 accentDark.r + accentDark.g + accentDark.b > accentLight.r + accentLight.g
                     + accentLight.b)
-            let washDark = resolve(Theme.Colors.noteTintWash(tint), .darkAqua)
-            let washLight = resolve(Theme.Colors.noteTintWash(tint), .aqua)
-            check(
-                "\(tint.rawValue) wash stays faint",
-                abs(washDark.a - 0.24) < 0.001 && abs(washLight.a - 0.16) < 0.001)
-            check(
-                "\(tint.rawValue) wash keeps its accent hue",
-                abs(washDark.r - accentDark.r) < 0.001 && abs(washLight.r - accentLight.r) < 0.001)
         }
         check(
             "no two tints share a dark stop",
             Set(
-                NoteTint.allCases.map {
-                    let c = resolve(Theme.Colors.noteTintAccent($0), .darkAqua)
+                CalendarTint.allCases.map {
+                    let c = resolve(Theme.Colors.calendarAccent($0), .darkAqua)
                     return "\(c.r)-\(c.g)-\(c.b)"
                 }
-            ).count == NoteTint.allCases.count)
-
-        // Lined Paper's untinted stops are Clackety Clack's asset-catalog values, in sRGB bytes.
-        func sRGBBytes(_ color: Color, _ name: NSAppearance.Name) -> [Int] {
-            var bytes: [Int] = []
-            NSAppearance(named: name)!.performAsCurrentDrawingAppearance {
-                let c = NSColor(color).usingColorSpace(.sRGB)!
-                bytes = [c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent]
-                    .map { Int(($0 * 255).rounded()) }
-            }
-            return bytes
-        }
-        for (label, color, dark, light) in [
-            ("notePaperBackground", Theme.Colors.notePaperBackground, [41, 41, 41, 255], [255, 255, 255, 255]),
-            ("notePaperRule", Theme.Colors.notePaperRule, [67, 67, 67, 255], [187, 221, 248, 255]),
-            ("notePaperMargin", Theme.Colors.notePaperMargin, [92, 69, 76, 255], [239, 165, 171, 255]),
-        ] {
-            check("\(label) dark stop", sRGBBytes(color, .darkAqua) == dark)
-            check("\(label) light stop", sRGBBytes(color, .aqua) == light)
-        }
-        check(
-            "notePaperTintedRule", Theme.Colors.notePaperTintedRule,
-            darkWhite: true, darkAlpha: 0.14, lightWhite: false, lightAlpha: 0.12)
-        for tint in NoteTint.allCases {
-            let marginDark = resolve(Theme.Colors.notePaperTintedMargin(tint), .darkAqua)
-            let marginLight = resolve(Theme.Colors.notePaperTintedMargin(tint), .aqua)
-            let accentDark = resolve(Theme.Colors.noteTintAccent(tint), .darkAqua)
-            let accentLight = resolve(Theme.Colors.noteTintAccent(tint), .aqua)
-            check(
-                "\(tint.rawValue) paper margin is its accent at 0.55",
-                abs(marginDark.a - 0.55) < 0.001 && abs(marginLight.a - 0.55) < 0.001
-                    && abs(marginDark.r - accentDark.r) < 0.001
-                    && abs(marginLight.r - accentLight.r) < 0.001)
-        }
+            ).count == CalendarTint.allCases.count)
 
         check("dark appearance reports isDark", NSAppearance(named: .darkAqua)!.isDark)
         check("light appearance does not", !NSAppearance(named: .aqua)!.isDark)

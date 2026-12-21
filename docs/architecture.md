@@ -22,7 +22,7 @@ manager — `AppIndex`, `ClipboardStore`, `ClipboardManager`, `QuickClipboardCon
 `CalculatorHistoryStore`, `CurrencyRateStore`, `EmojiIndex`, `FrequentEmojiStore`,
 `RunningAppsMonitor`, `WorldClockStore`, `DashboardWidgetsStore`, `KillProcessManager`,
 `FileIndexer`, `FileSearchSession`, `OpenRouterStore`, `SelectionToolsManager`, `TranslateManager`, `TextReplacementStore`,
-`TextReplacementManager`, `NoteStore`, `NoteSyncManager`, `QuicklinkStore`, `QuicklinkManager`,
+`TextReplacementManager`, `QuicklinkStore`, `QuicklinkManager`,
 `WindowMover`,
 `ScreenshotManager`, `BackgroundTaskStore`, `UpdateStore`, `CommandHUD`,
 `SettingsSyncManager`,
@@ -32,10 +32,6 @@ controllers. One deliberate singleton lives outside this rule: `AppLog.shared`
 `NotificationCenter.default`, not feature state. It mirrors entries into `os.Logger`, keeps a
 ring buffer for Settings → Diagnostics, and writes a size-capped rotated file. The registry owns capability registrations, not feature managers: registration closures
 refer back to managers on `AppCore`, so it does not weaken the single-owner rule.
-Notes keeps local persistence on `NoteStore`, while the separately owned `NoteFolderSyncManager`
-replicates UUID-named Markdown files and a tombstone ledger through a user-chosen folder.
-`NoteFolderIO` coordinates and revalidates each write pass; the former CloudKit manager stays dormant; the general `SettingsSyncManager` never observes or applies Note content during automatic
-sync.
 `AppDelegate.applicationDidFinishLaunching` calls
 `AppCore.shared.start()` and nothing else; that is the single wiring point. All palette / paste /
 launch actions are methods on `AppCore` that the SwiftUI views call.
@@ -91,8 +87,7 @@ commands appear there). Everything visible is driven imperatively from AppKit.
 - **Plugin workspaces** — the same `AuxWindowController`, reached only through
   `AppCore.showPluginWindow`. A plugin owns the hosted view and feature manager, while `AppCore`
   retains sole window ownership. The helper can opt a
-  workspace into transparency, resizing and floating window level. Notes uses all three, saves its
-  AppKit frame under the bundle identifier and leaves every size change to the user's window drag.
+  workspace into transparency, resizing and floating window level.
 - **Command HUD** — a second borderless panel (`Core/CommandHUD.swift`), owned directly by `AppCore`,
   that briefly confirms otherwise-invisible command results ("Trash Emptied"). Non-activating and
   mouse-ignoring by design: the command just acted on the app the user came from, and taking focus

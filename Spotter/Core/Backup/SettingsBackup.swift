@@ -20,7 +20,6 @@ struct SettingsBackup: Codable, Sendable {
     var worldClockCities: [String]?
     var quicklinks: [Quicklink]?
     var textReplacement: TextReplacementBackup?
-    var notes: NotesBackup?
     var clipboardHistory: [ClipboardSyncItem]?
     var calculatorHistory: [CalcHistoryEntry]?
     var aiChat: AIChatBackup?
@@ -56,11 +55,6 @@ struct SettingsBackup: Codable, Sendable {
         var rules: [Snippet]?
     }
 
-    struct NotesBackup: Codable, Sendable {
-        var notes: [SpotterNote]
-        var selectedID: UUID?
-    }
-
     struct AIChatBackup: Codable, Sendable {
         var sessions: [AIChatSession]
         var currentID: UUID?
@@ -69,11 +63,6 @@ struct SettingsBackup: Codable, Sendable {
     enum ApplyMode: Sendable {
         case merge
         case replace
-    }
-
-    enum NoteTransfer: Sendable {
-        case include
-        case exclude
     }
 
     /// A tally of what an import touched, for user-facing confirmation.
@@ -93,9 +82,9 @@ struct SettingsBackup: Codable, Sendable {
 @MainActor
 extension SettingsBackup {
     static func gather(
-        from core: AppCore = .shared, notes noteTransfer: NoteTransfer = .include
+        from core: AppCore = .shared
     ) async -> SettingsBackup {
-        var backup = gatherMetadata(from: core, notes: noteTransfer)
+        var backup = gatherMetadata(from: core)
         backup.clipboardHistory = await core.clipboardStore.syncSnapshot()
         return backup
     }
@@ -108,7 +97,7 @@ extension SettingsBackup {
     }
 
     static func gatherMetadata(
-        from core: AppCore, notes noteTransfer: NoteTransfer = .exclude
+        from core: AppCore
     ) -> SettingsBackup {
         let s = core.settings
         let dashboard = core.dashboardWidgets.preferences
@@ -210,9 +199,6 @@ extension SettingsBackup {
         backup.textReplacement = TextReplacementBackup(
             prefix: core.textReplacements.prefix,
             rules: core.textReplacements.snippets)
-        if case .include = noteTransfer {
-            backup.notes = NotesBackup(notes: core.notes.notes, selectedID: core.notes.selectedID)
-        }
         backup.calculatorHistory = core.calcHistory.entries
         backup.aiChat = AIChatBackup(
             sessions: core.aiChat.sessions, currentID: core.aiChat.currentID)
@@ -253,10 +239,6 @@ extension SettingsBackup {
         prefs.windowManagement = SettingsBackupPluginPrefs.WindowManagement(
             gap: d.integer(forKey: WindowManagementDefaults.gapKey),
             cycleOnRepeat: d.bool(forKey: WindowManagementDefaults.cycleKey))
-        prefs.note = SettingsBackupPluginPrefs.Note(
-            windowTransparency: core.notes.windowTransparency,
-            autoWindowSizing: nil,
-            backgroundStyle: core.notes.backgroundStyle.rawValue)
         prefs.raycastExtensions = SettingsBackupPluginPrefs.RaycastExtensions(
             packageManager: core.extensionCoordinator.packageManager.rawValue,
             appearances: core.extensions.appearances.overrides.mapValues {
@@ -268,8 +250,7 @@ extension SettingsBackup {
 
     @discardableResult
     func apply(
-        to core: AppCore = .shared, mode: ApplyMode = .merge,
-        notes noteTransfer: NoteTransfer = .include
+        to core: AppCore = .shared, mode: ApplyMode = .merge
     ) async -> ApplySummary {
         var summary = ApplySummary()
         if let s = settings {
@@ -327,10 +308,6 @@ extension SettingsBackup {
             core.textReplacements.replace(
                 prefix: textReplacement.prefix, snippets: textReplacement.rules ?? [])
             summary.settingsFields += 1
-        }
-        if case .include = noteTransfer, let notes {
-            core.notes.replace(notes: notes.notes, selectedID: notes.selectedID)
-            summary.contentCollections += 1
         }
         if let clipboardHistory {
             await core.clipboardStore.replace(
@@ -407,14 +384,6 @@ extension SettingsBackup {
         if let w = prefs.windowManagement {
             set(w.gap, WindowManagementDefaults.gapKey)
             set(w.cycleOnRepeat, WindowManagementDefaults.cycleKey)
-        }
-        if let transparency = prefs.note?.windowTransparency {
-            core.notes.setWindowTransparency(transparency)
-            count += 1
-        }
-        if let style = prefs.note?.backgroundStyle.flatMap(NoteBackgroundStyle.init(rawValue:)) {
-            core.notes.setBackgroundStyle(style)
-            count += 1
         }
         if let raycast = prefs.raycastExtensions {
             if let manager = raycast.packageManager.flatMap(ExtensionPackageManager.init(rawValue:)) {
@@ -794,7 +763,6 @@ extension SettingsBackup {
             if try same(worldClockCities, previous.worldClockCities) { delta.worldClockCities = nil }
             if try same(quicklinks, previous.quicklinks) { delta.quicklinks = nil }
             if try same(textReplacement, previous.textReplacement) { delta.textReplacement = nil }
-            if try same(notes, previous.notes) { delta.notes = nil }
             if try same(calculatorHistory, previous.calculatorHistory) { delta.calculatorHistory = nil }
             if try same(aiChat, previous.aiChat) { delta.aiChat = nil }
             if try same(backgroundTasks, previous.backgroundTasks) { delta.backgroundTasks = nil }

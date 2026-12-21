@@ -8,7 +8,7 @@ struct BackupSettingsView: View {
             Section("Sync") {
                 SettingsRow(
                     title: "Export & Import",
-                    subtitle: "Manual backups include Notes, settings, shortcuts, API keys and private content such as clipboard history and AI chats.",
+                    subtitle: "Manual backups include settings, shortcuts, API keys and private content such as clipboard history and AI chats.",
                     containsMultipleControls: true
                 ) {
                     HStack(spacing: Theme.Spacing.md) {
@@ -44,13 +44,6 @@ struct BackupSettingsView: View {
                 }
             }
             Section("Backup & Sync Contents") {
-                SettingsRow(
-                    title: "Notes Sync",
-                    subtitle: "Automatic Settings Sync excludes Note content. Notes sync separately through your chosen Markdown folder. Manual backups include Notes for recovery."
-                ) {
-                    Button("Open Notes Settings") { AppCore.shared.showSettings(plugin: .note) }
-                        .controlSize(.small)
-                }
                 SettingsRow(
                     title: "Clipboard History",
                     subtitle: "Automatic Settings Sync excludes clipboard history, so it stays on each Mac. Manual backups include it."

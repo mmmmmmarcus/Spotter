@@ -251,7 +251,7 @@ The panel cannot become key or main, and buttons never request key status. Click
 pastes; after the last entry, keyboard selection reaches the full-history footer action. Filters use mouse/accessibility activation. Escape or repeating the shortcut cancels. Up/down navigation scrolls the selected row into view and loads older entries at the end. In every category, left/right move within a row and up/down move between rows, loading the next cursor page when necessary. Tab alone cycles All → Text → Images → Files, wrapping at the end. Left/right are claimed while the panel is visible and never change categories. Bare keys are claimed only while presented,
 through `HotKeyManager`'s existing transient Carbon registrations, so the input app keeps focus. Outside
 clicks and app switches dismiss without restoring focus. Paste still goes through `Paster` and the
-palette's captured target or a local Note insertion snapshot, with the internal marker and promotion.
+palette's captured target, with the internal marker and promotion.
 
 `QuickClipboardMotion` scales the whole group from 0.50 to 1 using mass 1, stiffness 4600.56, damping 108.52
 and a 0.150-second spring, preserving the original damping ratio and overshoot. The initial center is `anchor + 0.5 × (finalCenter − anchor)`, with both

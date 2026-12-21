@@ -64,13 +64,6 @@ container and no provisioning profile. `Spotter/Spotter.Release.entitlements` de
 profile. So `./build-dmg.sh` takes no profile argument, the CI workflow stores no profile secret, and
 the signed app embeds no `embedded.provisionprofile`.
 
-Notes' CloudKit pipeline is retired and its entitlements left the Release build with it (owner
-decision, Nov 2026). The Apple Development CloudKit installer that exercised it went at the same
-time, so nothing in the repository registers an App ID or an iCloud container any more, and no build
-embeds a provisioning profile. Reconnecting the feature would mean registering all of that again and
-restoring both the entitlements and the pipeline's profile verification. See AGENTS.md and
-[`notes.md`](notes.md).
-
 Switching between Developer ID, Apple Development and self-signed signatures may require re-granting
 Accessibility and Input Monitoring, because macOS keys TCC grants to the signing identity.
 
@@ -187,7 +180,7 @@ Co.,Ltd (SM96W8VVK9)`. Signing moved to team `Q9MD524YL5`, which changes the des
 so the first release from the new team requires a manual DMG installation: `UpdateStore` correctly
 refuses a bundle that no longer satisfies the running app's requirement. Announce it the way 1.4.0
 and the `com.spotter.app1` rename were announced. The bundle identifier does not change, so
-preferences, clipboard history and Notes are untouched; macOS keys TCC grants to the signing
+preferences and clipboard history are untouched; macOS keys TCC grants to the signing
 identity, so Accessibility, Input Monitoring, Screen Recording and Full Disk Access must be granted
 once more. Later releases from `Q9MD524YL5` update in place normally.
 

@@ -72,7 +72,7 @@ Schedule's canvas keeps the same flat selection but uses spatial arrows: within-
 vertically, nearest populated date horizontally, and date-grid navigation in Month. Command-[ / Command-]
 page by week or month. `PalettePanel` routes these keys before the field editor consumes them, while
 open menus, confirmations and marked IME text keep priority. The route only applies to an authorized
-Schedule canvas; other palette screens and Notes keep their existing keyboard behavior.
+Schedule canvas; other palette screens keep their existing keyboard behavior.
 
 The empty-query launcher can also host the single registered `launcherDashboard`. It appears above
 the normal launcher sections inside the same scroll view, has no selectable rows, and disappears as

@@ -129,7 +129,7 @@ asked `AXUIElementCopyElementAtPosition`, app-scoped so the capture's own overla
 and the parent chain is walked up to the window. **Spotter's own windows are never queried** (fixed in
 1.7.51): macOS answers a process's Accessibility query about *itself* in-process, on the calling
 thread, so the background hit test ran Settings' AppKit and SwiftUI accessibility code off the main
-thread and broke the window. Over Settings, Notes or any other Spotter window the box is the whole
+thread and broke the window. Over Settings or any other Spotter window the box is the whole
 window; `ScreenshotElementPicker.inspectsAccessibility` holds that rule, the inspector re-checks it,
 and the pure harness pins it. `ScreenshotElementInspector` runs that IPC on its own
 serial queue with a 0.1-second messaging timeout, one request in flight and only the latest pointer
@@ -163,8 +163,8 @@ Hit testing reads `CGWindowListCopyWindowInfo` (on-screen, desktop elements excl
 window server's front-to-back order, so the first match under the pointer is the
 top-most window. The pure `ScreenshotWindowPicker` applies the filters and both coordinate flips:
 the capture's own chrome — the selection overlays, the thumbnails and the pins still on screen — is
-excluded by explicit window id rather than by process id, so Spotter's other windows (Notes above
-all) stay capturable; layer 0 and the floating level qualify, which is where every utility panel
+excluded by explicit window id rather than by process id, so Spotter's other windows
+stay capturable; layer 0 and the floating level qualify, which is where every utility panel
 lives; and windows that are effectively invisible (alpha under 0.05) or smaller than 24 points on a
 side are skipped. Levels above floating are system furniture — the menu bar, the Dock, the capture
 overlay itself — and never a target.

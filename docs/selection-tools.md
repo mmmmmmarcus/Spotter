@@ -19,10 +19,7 @@ Definition and grammar actions are **not** here and never were moved back: they 
 ## Selection capture
 
 `AppCore` owns the shared `SelectedTextCapture` in `Core/SelectedTextCapture.swift`. Search,
-Translate and AI Chat all use it. The Notes editor explicitly opts its native `NSTextView` into local
-capture, so a selection inside Spotter Notes is read directly without Accessibility or the
-pasteboard; other Spotter fields remain excluded. The selection is snapshotted before the palette
-takes focus, which keeps launcher commands as well as global shortcuts working from Notes.
+Translate and AI Chat all use it. Spotter fields are excluded.
 External-app capture snapshots `NSWorkspace.shared.frontmostApplication` synchronously before the
 first `await`, then captures in tiers:
 

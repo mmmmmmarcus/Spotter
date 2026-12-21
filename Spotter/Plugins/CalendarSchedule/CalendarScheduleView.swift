@@ -145,14 +145,14 @@ struct CalendarScheduleView: View {
     }
 
     private func accent(_ event: DashboardEvent) -> Color {
-        let index = event.calendarTitle.unicodeScalars.reduce(0) { ($0 + Int($1.value)) % NoteTint.selectable.count }
-        return Theme.Colors.noteTintAccent(NoteTint.selectable[index])
+        let index = event.calendarTitle.unicodeScalars.reduce(0) { ($0 + Int($1.value)) % CalendarTint.allCases.count }
+        return Theme.Colors.calendarAccent(CalendarTint.allCases[index])
     }
 
     private func dayLabel(_ day: Date, weekday: Bool) -> some View {
         Text(day.formatted(weekday ? .dateTime.weekday(.abbreviated).day() : .dateTime.day()))
             .font(.system(size: 11, weight: model.calendar.isDateInToday(day) ? .bold : .medium))
-            .foregroundStyle(model.calendar.isDateInToday(day) ? Theme.Colors.noteTintAccent(.red) : .primary)
+            .foregroundStyle(model.calendar.isDateInToday(day) ? Theme.Colors.calendarAccent(.red) : .primary)
     }
 
     private var month: some View {
@@ -331,7 +331,7 @@ struct CalendarScheduleView: View {
                     .offset(x: gutter + CGFloat(index) * dayWidth)
             }
             if containsToday {
-                Rectangle().fill(Theme.Colors.noteTintAccent(.red))
+                Rectangle().fill(Theme.Colors.calendarAccent(.red))
                     .frame(width: gridWidth, height: 1)
                     .offset(x: gutter, y: CGFloat(minute) / 60 * hourHeight)
                     .allowsHitTesting(false)

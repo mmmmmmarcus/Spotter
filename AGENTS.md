@@ -37,15 +37,6 @@ builds with the **Xcode 26** toolchain.
   documented release/signing/DMG workflow and preserve its requested channel, product name, bundle
   identifier, output location, and launch behavior.
 - Anything newly persisted must stay keyed by `Bundle.main.bundleIdentifier`.
-- **The iOS app is a second target, and it is Notes only.** `SpotterNotes` (bundle id
-  `com.spotter.app1.ios`, iOS 26+, iPhone and iPad) lives in `SpotterNotes/` and compiles the *same*
-  Foundation-only Notes sources as the Mac target — never a copy or a fork of sync logic. It joins
-  the Mac's Notes folder through the system folder picker and a security-scoped bookmark: no
-  CloudKit, no iCloud entitlement, no network code, nothing else from Spotter. It signs automatically
-  with Apple Development (the project's Developer ID settings cannot sign an iOS app), carries its
-  own `CURRENT_PROJECT_VERSION`, and is not part of the Mac install contract above — an iOS build is
-  never installed anywhere by a script. The `Spotter` scheme and `release.yml` build only the Mac
-  app. See [`docs/ios-notes.md`](docs/ios-notes.md).
 - **Tests:** no XCTest target — standalone `swiftc` harnesses in `Tools/` (see Critical Invariants and
   `docs/development.md`).
 
@@ -128,23 +119,7 @@ Never break these without an explicit task to do so.
   `Tools/translate-test.swift`,
   `Plugins/TextReplacement/TextReplacementEngine.swift` stays
   Foundation-only and pure while `Plugins/TextReplacement/TextReplacementStore.swift` stays
-  Foundation + Combine, `Plugins/Note/NoteEngine.swift`,
-  `Plugins/Note/NoteSyncDocument.swift` and `Plugins/Note/NoteFolderDocument.swift` stay
-  Foundation-only and pure while `Plugins/Note/NoteStore.swift` stays Foundation + Combine and
-  `Plugins/Note/NoteFolderIO.swift` stays Foundation with no app source, all for
-  `Tools/note-test.swift` — the Notes folder's front-matter format, naming scheme, collision rule and
-  whole reconciliation live in `NoteFolderDocument.swift` so the harness can exercise them, including
-  the hostile files, against real temporary directories. Those five files, `NoteFolderSyncManager.swift`,
-  `Core/AppLog.swift` and `Core/Backup/SettingsSyncFile.swift` are also compiled into the iOS target,
-  so none of them may import AppKit, UIKit or SwiftUI, and a platform difference goes in as an
-  injected dependency whose default is the Mac's behaviour — `NoteFolderLocation` (path on the Mac,
-  security-scoped bookmark on iOS), `NoteFolderIO`'s `trash`, and the status wording's `device` are
-  the three that exist — never as a second code path. The Mac-only
-  `Plugins/Note/NoteSwipeNavigation.swift` stays Foundation-only and pure for `Tools/note-test.swift` too, its
-  caller translating the scroll event to plain numbers, and `Plugins/Note/NotePaperRules.swift` (Lined Paper rule math)
-  stays Foundation + CoreGraphics and pure for the same harness; it is compiled into the iOS target as well, so it
-  imports no AppKit, UIKit or SwiftUI either. `SpotterNotes/NoteInputRules.swift` and
-  `SpotterNotes/NoteSwitchMotion.swift` stay Foundation-only and pure for `Tools/note-ios-test.swift`,
+  Foundation + Combine,
   `Plugins/Quicklinks/QuicklinkTypes.swift` stays Foundation-only and pure while
   `Plugins/Quicklinks/QuicklinkStore.swift` stays Foundation + Combine for
   `Tools/quicklink-test.swift`, `Plugins/AIChat/AIChatTypes.swift`,
@@ -323,23 +298,6 @@ Never break these without an explicit task to do so.
   click after the new bundle passes designated-requirement signature verification. See
   [`docs/updates.md`](docs/updates.md). `Core/UpdateFeed.swift` and `Core/UpdatePresentation.swift` stay Foundation-only and pure for
   `Tools/update-test.swift`.
-  Notes sync through a **user-chosen folder of Markdown files**, one file per Note, and choosing that
-  folder *is* the consent act — the Settings Sync precedent, so there is no dialog and no toggle to
-  invent. Nothing leaves the Mac that the user did not point at a location: Spotter opens no network
-  connection of its own for Notes. Notes' **CloudKit** pipeline (`NoteSyncManager`,
-  `NoteCloudSyncEngine`) is retired but kept whole and compiling (owner decision, Sep 2026): it has
-  no Settings switch, `AppCore` constructs it and never calls `start()`, and its consent flag no
-  longer rides the backup — a v3 file carrying `iCloudSyncEnabled: true` is ignored on decode and can
-  never start it. **Its entitlements left the Release build (owner decision, Nov 2026):**
-  `Spotter.Release.entitlements` declares no iCloud container, CloudKit service or
-  `aps-environment`, so a Release build signs with the Developer ID certificate alone, embeds no
-  provisioning profile, and needs no registered App ID — which is why `build-dmg.sh` takes no
-  profile argument and the release workflow stores no profile secret. Leave both engine files whole
-  and compiling, but reconnecting the feature is no longer just an entry point: it means
-  re-registering an explicit App ID and iCloud container, issuing Developer ID and Apple
-  Development profiles, and restoring both the entitlements and the pipeline's profile
-  verification. The Apple Development CloudKit installer that exercised it went at the same time,
-  so no surface in the repository carries that arrangement.
 - **Plugins are native compile-time modules, and every one of them is always on.** Every built-in
   plugin owns one `Spotter/Plugins/<Name>/` directory and one registration factory. Do not add
   runtime-loaded bundles, reflection-based discovery or a second built-in plugin registry.
@@ -447,50 +405,13 @@ Never break these without an explicit task to do so.
   Spotter must coordinate access with `NSFileCoordinator`, observe replacement-safe file changes,
   hot-apply only fully decoded snapshots, suppress its own write notifications, and mirror all
   covered user-owned settings and content, including credentials and network consent. Plugin enable
-  state is not among them — there is none. Notes are the
-  deliberate exception: manual backups still include them, but automatic Settings Sync must exclude
-  Note content because `NoteFolderSyncManager` owns per-Note replication through the user's Notes
-  folder. That folder's path is device-local and never travels in a snapshot, as neither
-  synchronization path does. **Clipboard history is not synced at all** (owner decision, Dec 2026):
+  state is not among them — there is none.
+  **Clipboard history is not synced at all** (owner decision, Dec 2026):
   its embedded image bytes made every copy re-encode and upload a sync file of hundreds of MB and
   held about 1 GB of allocator memory. Manual backups still include it; automatic sync neither
   writes it nor applies a `clipboardHistory` an older Mac's file still carries. Concrete palette
   coordinates and system privacy grants also stay device-local. See
   [`docs/settings-sync.md`](docs/settings-sync.md).
-- **A missing Note file is never a deletion.** The Notes folder is reconciled by the pure
-  `NoteFolderReconciler`, and only two things may remove a file: a tombstone that won its merge, and
-  a duplicate whose complete file bytes match the copy that stays. An absent file, an iCloud
-  placeholder, an unreadable or non-UTF-8 file and an unreadable ledger are all "present, unknown" —
-  left untouched, never overwritten, never counted as gone, and their names stay reserved so a write
-  cannot land on top of one. Deletions travel only in the hidden `.spotter-notes.json` tombstone
-  ledger, which is never rewritten while it cannot be read. Identity lives in the front matter and the stable `<UUID>.md` filename (owner decision, Oct 2026).
-  Retitles update the same path. Title-named legacy files migrate by moving once; only filename
-  cycles need staging. Reserved ID paths defer writes instead of producing suffixed duplicates. Conflicts
-  reuse `NoteSyncMerge` — the one merge policy in the codebase — and the body round-trips
-  byte-for-byte. **A deletion is absorbing and a fork can never launder one.** A tombstoned id is
-  never a Note again whatever the timestamps say, so the tombstone set only grows and the ledger is
-  append-only; and a fresh identifier — the one thing that carries no tombstone — is never minted
-  for content whose id has been deleted. In steady state two files under one id are a filesystem
-  race (a retitle's create and delete arriving in either order, or the two-step move's
-  `~<uuid>.md` half), so the newer is the Note and the other is left untouched and reserved; only
-  the `.adoption` pass forks. Ranking a deletion against an edit by time, and forking a
-  duplicated id in steady state, is how 1.5.29/1.5.30 resurrected deleted Notes and grew a Note per
-  title state — do not restore either. Reads, writes, moves and deletions all go through `NSFileCoordinator`, writes are
-  atomic, and a write pass revalidates its scan before changing files. Explicit deletions go to the
-  Trash and a Trash failure never falls back to permanent deletion; verified redundant copies are
-  removed directly. A folder whose volume has no Trash at all — iOS outside a file provider, signalled
-  only by the iOS `trash` throwing `NoteFolderIO.TrashUnavailable` — is not a failed Trash: the
-  tombstone is already in the ledger, the file is left untouched and reported, and the pass
-  completes; it is still never deleted outright, and the Mac's `trash` never throws it. Empty H1 drafts never create sync files. **The first reconcile after a folder is adopted is
-  deliberately not that merge**, and the asymmetry is an owner decision (Sep 2026): that pass keeps
-  *both* texts when one id diverges, forking the loser to a fresh id, because it runs once per Mac
-  over timestamps that were never comparable across machines and a silent winner there is an
-  invisible, unrecoverable loss. Every pass after it merges normally, since a duplicate on each
-  ordinary edit collision would be noise. `NoteFolderReconciler.plan` takes that as an undefaulted
-  `NoteFolderPass`; the once-per-Mac flag is `NoteFolderAdoption`, set when a folder is chosen and
-  cleared only by a reconcile that finished. Do not unify the two paths.
-  Window Transparency, Background (Plain / Lined Paper) and Auto Window Sizing live only in the Note window's own tint popover; Notes
-  Settings carries no Appearance card (owner decision, Sep 2026). See [`docs/notes.md`](docs/notes.md).
 - **Snippets' expansion never records arbitrary typing or uses the clipboard.** The plugin keeps its
   historical `text-replacement` identity (IDs, keys, file names); its matcher retains only a suffix
   that can still become a configured trigger (built from keyworded snippets only — palette-only
@@ -529,8 +450,6 @@ Never break these without an explicit task to do so.
 - `Spotter/Features/` — shared/system SwiftUI views: `RootPaletteView`, `Launcher/`, `Calculator/`,
   `Settings/`, `About/`, `Onboarding/`, plus shared `PopoverMenu`.
 - `Spotter/App/` — `@main` app + delegate.
-- `SpotterNotes/` — the iOS Notes app: its SwiftUI screens, the `UITextView` editor, its pure input
-  rules and `NotesTheme.swift`, the one place iOS colours live (`Core/Theme.swift` is AppKit-bound).
 - `Tools/` — standalone test harnesses and the emoji generator.
 - `scripts/release-preflight.sh` — version-mirror and publication prerequisite validation.
 - `.claude/skills/` and `.codex/skills/` — the tracked `spotter-plugin` (all built-in plugin
@@ -543,7 +462,7 @@ Never break these without an explicit task to do so.
 - [`docs/architecture.md`](docs/architecture.md) — core ownership, windows, concurrency.
 - [`docs/plugins.md`](docs/plugins.md) — native plugin contract, directory layout and extension flow.
 - [`docs/kill-process.md`](docs/kill-process.md) ·
-  [`docs/notes.md`](docs/notes.md) · [`docs/quicklinks.md`](docs/quicklinks.md) ·
+  [`docs/quicklinks.md`](docs/quicklinks.md) ·
   [`docs/world-clock.md`](docs/world-clock.md) · [`docs/uptime.md`](docs/uptime.md) ·
   [`docs/calendar.md`](docs/calendar.md) ·
   [`docs/selection-tools.md`](docs/selection-tools.md) (Search) ·
@@ -563,8 +482,6 @@ Never break these without an explicit task to do so.
 - [`docs/development.md`](docs/development.md) — build, test, package, release.
 - [`docs/signing.md`](docs/signing.md) — signing model and Gatekeeper.
 - [`docs/updates.md`](docs/updates.md) — updater channels, consent, trust and installation flow.
-- [`docs/ios-notes.md`](docs/ios-notes.md) — the iOS Notes target: shared sources, the bookmark and
-  lifecycle seam, deletion and download behaviour, build and signing.
 
 - **Quick Translate word matching (owner decision, Oct 2026):** opening original/translation comparison may send bounded word arrays to Gemini 2.5 Flash-Lite through the existing OpenRouter key gate, with no additional toggle. Ordinary translation and hovering do not request alignment. Successful mappings are panel-local, dismissal cancels work, and malformed/unavailable matches never become positional guesses. `TranslationWordAlignment.swift` uses Foundation + NaturalLanguage and is tested with real Unicode offsets.
 

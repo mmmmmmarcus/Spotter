@@ -36,7 +36,6 @@ Spotter/Plugins/
 │   └── CurrencyConversionSettingsView.swift
 ├── Clipboard/
 ├── TextReplacement/
-├── Note/
 ├── Quicklinks/
 ├── Commands/
 ├── AIChat/
@@ -156,8 +155,8 @@ selection, row chrome, scrolling or footer in another window. Kill Process is th
 
 Dedicated workspaces are reserved for sustained document/canvas editing or complex multi-step flows
 that cannot fit the launcher model. They use `AppCore.showPluginWindow(id:title:size:content:)`, which
-keeps every `NSWindow` under `AuxWindowController`; Notes and the
-Screenshot editor are the current examples. A seamless-title-bar window is drag-movable by its whole
+keeps every `NSWindow` under `AuxWindowController`. The
+Screenshot editor is one example. A seamless-title-bar window is drag-movable by its whole
 background, which assumes every surface is chrome that real controls opt out of. A window hosting a
 drawing canvas must pass `movableByBackground: false` and supply its own handle — a bare
 `DragGesture` is not a control, so the window would otherwise move mid-stroke.
@@ -314,15 +313,6 @@ shell-command feature; do not use shell commands as an internal plugin API.
   user-defined prefix/keyword triggers into text in the active app through an Accessibility-gated
   event tap without storing typing history or using the clipboard. Its Snippets settings table
   separates Trigger, Original Text and Actions into aligned columns.
-- **Notes** (`Spotter/Plugins/Note/`) — the editor preserves live IME compositions across same-note
-  model refreshes, with AppKit regression coverage in `Tools/note-editor-test.swift`. Unlimited local notes in a translucent,
-  content-height floating Markdown editor that opens 440 points wide with a 20-point window radius
-  and an inset overlay list, plus `Open Notes` and `New Note` actions. Selected text has a native
-  editing and visible H1/H2/H3/Text/list format section, wrapped list content uses marker-width
-  hanging indents, and a background-only transparency preference syncs through trusted Settings.
-  Empty Notes are discarded when the window closes without creating empty sync files. A user-chosen
-  folder replicates Notes as stable UUID-named Markdown files, independently from Settings Sync.
-  Title edits keep the path; redundant-copy cleanup bypasses Trash, while explicit deletion remains recoverable.
 - **Quicklinks** (`Spotter/Plugins/Quicklinks/`) — user-saved links, files and
   deep links published as launcher entries through `dynamicLauncherCommands`, with `{argument}`
   placeholders collected one step at a time on a palette screen using `livePlaceholder`.
@@ -378,7 +368,7 @@ Detailed internals: [Clipboard](clipboard.md), [Emoji](emoji.md), [World Clock](
 [Search](selection-tools.md), [Translate](translate.md),
 [Window Management](window-management.md), [built-in Commands](system-commands.md),
 [Quicklinks](quicklinks.md), [AI Chat](ai-chat.md),
-[Notes](notes.md), [Text Replacement](text-replacement.md), [Screenshot](screenshot.md),
+[Text Replacement](text-replacement.md), [Screenshot](screenshot.md),
 and [File Search](file-search.md).
 
 Settings lists all destinations from the existing registry without a search field. Multi-control settings rows preserve independent accessibility children; explicit field prompts avoid duplicate native Form labels.
@@ -403,10 +393,6 @@ Calendar details reuse World Clock's `WorldClockMapContent` with an explicit eve
 its compact labels retain all saved cities, and the map scrolls with notes. World Clock alone adds
 the time-scrubbing interaction wrapper. Schedule shares structured participant names and acceptance
 with its peek view; search changes event emphasis without removing background layout context.
-
-The Note workspace switches documents directly from its scrollable Emoji markers. Its native
-options menu contains appearance settings and Delete Note; New Note is a separate toolbar button.
-The former in-window Notes list and its ⌘L shortcut are removed; Palette Note search remains available.
 
 Screenshot selection panels never take keyboard focus. Their short-lived Escape/Space/Tab claims
 use the shared transient Carbon registrations, released with the panels; pointer-only selection and
@@ -452,9 +438,6 @@ remain registered so existing bindings open the floating surface.
 AI replies and release notes share the bundled CommonMark/GFM renderer. The WebKit surface is local,
 transparent and self-sizing, with explicit native link/copy dispatch; Mermaid and KaTeX stay offline.
 See `docs/ai-chat.md` for supported formats and the renderer regeneration/tests.
-
-Notes native list paste replaces an empty continued list marker with the copied block, preserving
-Todo state and indentation without displaying duplicate Markdown prefixes.
 
 Clipboard search caches related-result identities with its rows, restoring the Related Results grouping
 after empty browsing and a repeated query. The semantic harness covers this cache round trip.

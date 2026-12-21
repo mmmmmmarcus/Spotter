@@ -13,7 +13,6 @@ sources=(
   Spotter/Core/SearchRelevance.swift
   Spotter/Core/Theme+Raycast.swift
   Spotter/Core/Theme.swift
-  Spotter/Plugins/Note/NoteEngine.swift
   Spotter/Plugins/RaycastExtensions/Model/ExtensionAppearance.swift
   Spotter/Plugins/RaycastExtensions/Model/ExtensionBootConfig.swift
   Spotter/Plugins/RaycastExtensions/Model/ExtensionColorSpaces.swift

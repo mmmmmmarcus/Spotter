@@ -6,7 +6,6 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
     private unowned let core: AppCore
     private var panel: PalettePanel?
     private(set) var previousApp: NSRunningApplication?
-    private var localPasteTarget: LocalTextPasteTarget?
     private var popToRootTimer: Timer?
     /// Left/top edge of the panel, resolved once per show and reused for the whole session. Cleared on hide so the next summon re-resolves for the current screen.
     private var anchor: (x: CGFloat, topEdgeY: CGFloat)?
@@ -25,16 +24,11 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         core.selectedTextCapture.prepareForPalettePresentation()
         let frontmost = NSWorkspace.shared.frontmostApplication
         if !isVisible {
-            localPasteTarget = nil
-            if let editor = NSApp.keyWindow?.firstResponder as? NSTextView {
-                localPasteTarget = LocalTextPasteTarget(editor: editor)
-            }
             if frontmost?.processIdentifier != NSRunningApplication.current.processIdentifier {
                 previousApp = frontmost
             }
         }
-        core.palette.pasteTarget = localPasteTarget == nil
-            ? PasteTarget(app: previousApp) : PasteTarget(name: "Notes", iconPath: Bundle.main.bundlePath)
+        core.palette.pasteTarget = PasteTarget(app: previousApp)
         let panel = ensurePanel()
         // Switch to ASCII before the field takes focus, so the first keystroke can't open an IME composition. One-shot: switching away afterwards is the user's call.
         if core.settings.lockInputToEnglish { InputSourceLock.selectASCIIKeyboard() }
@@ -70,8 +64,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
     }
 
     func restorePasteFocus() {
-        if let localPasteTarget { localPasteTarget.restoreFocus() }
-        else { previousApp?.activate() }
+        previousApp?.activate()
     }
 
     /// Pop to Root Search: reset immediately (also releases heavy sub-screens — a fully scrolled emoji grid is ~2k realized views), or keep state and reset after the configured delay unless a reopen consumes it first.
@@ -112,23 +105,13 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
 
     @discardableResult
     func paste(_ item: ClipboardItem, store: ClipboardStore, keepingWindowOpen: Bool = false) -> Bool {
-        if let localPasteTarget {
-            guard let text = item.text,
-                localPasteTarget.insert(text, restoringFocus: !keepingWindowOpen)
-            else { return false }
-            return Paster.copy(item, store: store)
-        }
         return keepingWindowOpen
             ? Paster.pasteInPlace(item, store: store, into: previousApp)
             : Paster.paste(item, store: store, previousApp: previousApp)
     }
 
     func pasteString(_ text: String, keepingWindowOpen: Bool = false) {
-        if let localPasteTarget {
-            if localPasteTarget.insert(text, restoringFocus: !keepingWindowOpen) {
-                Paster.copyString(text)
-            }
-        } else if keepingWindowOpen {
+        if keepingWindowOpen {
             Paster.pasteStringInPlace(text, into: previousApp)
         } else {
             Paster.pasteString(text, previousApp: previousApp)

@@ -55,7 +55,7 @@ struct QuickAIChatView: View {
                         .keyboardShortcut("n", modifiers: .command)
                     closeButton
                 }
-                .frame(height: Theme.Size.noteGlassButton)
+                .frame(height: Theme.Size.quickAIGlassButton)
                 .padding(.horizontal, Theme.Spacing.xl)
                 .padding(.top, Theme.Spacing.xl)
                 .padding(.bottom, Theme.Spacing.md)
@@ -200,7 +200,7 @@ struct QuickAIChatView: View {
     }
 
     private func toolbarButton(symbol: String, help: String, action: @escaping () -> Void,
-        diameter: CGFloat = Theme.Size.noteGlassButton) -> some View {
+        diameter: CGFloat = Theme.Size.quickAIGlassButton) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .semibold))

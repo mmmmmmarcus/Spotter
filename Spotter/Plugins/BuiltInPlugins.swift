@@ -6,7 +6,6 @@ enum BuiltInPlugins {
             CurrencyConversionPlugin.registration(core: core),
             ClipboardPlugin.registration(core: core),
             TextReplacementPlugin.registration(core: core),
-            NotePlugin.registration(core: core),
             QuicklinksPlugin.registration(core: core),
             CommandsPlugin.registration(core: core),
             AIChatPlugin.registration(core: core),

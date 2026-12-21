@@ -91,24 +91,6 @@ enum BackupActions {
         }
     }
 
-    /// Choosing the folder is the consent act, exactly as choosing one is for Settings Sync:
-    /// nothing is written anywhere until the user names the place it should be written.
-    static func chooseNotesFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = true
-        panel.prompt = "Choose"
-        panel.message =
-            "Choose a folder for your Notes. Put it in iCloud Drive to share them between Macs."
-        presentPanel(panel) { url in
-            guard let url else { return }
-            AppCore.shared.noteFolderSync.connect(to: url)
-        }
-    }
-
-    // Keep a Settings-originated picker attached to its window, even when a floating Note is open.
     private static func presentPanel(
         _ panel: NSSavePanel, completion: @escaping @MainActor (URL?) -> Void
     ) {

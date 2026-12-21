@@ -19,7 +19,6 @@ swiftc -swift-version 6 -parse-as-library \
   Spotter/Plugins/RaycastExtensions/UI/ExtensionMenuBarController.swift \
   Spotter/Plugins/RaycastExtensions/UI/ExtensionMenuBarImage.swift \
   Spotter/Core/Theme.swift \
-  Spotter/Plugins/Note/NoteEngine.swift \
   Spotter/Plugins/RaycastExtensions/Service/ExtensionArtworkCache.swift \
   Spotter/Core/Theme+Raycast.swift \
   Spotter/Plugins/RaycastExtensions/UI/ExtensionMetrics.swift \

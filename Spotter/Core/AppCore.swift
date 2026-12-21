@@ -239,11 +239,6 @@ final class AppCore: ObservableObject {
         replaceSelection: { [weak self] original, pid, text in
             self?.replaceSelection(original: original, pid: pid, with: text)
         })
-    let notes: NoteStore
-    let noteFolderSync: NoteFolderSyncManager
-    /// Deliberately unstarted: the CloudKit engine is kept whole but has no entry point since Notes
-    /// moved to a folder of Markdown files. See `NoteSyncManager`.
-    let noteSync: NoteSyncManager
     let aiChat: AIChatStore
     let aiCommands: AICommandStore
     var aiCommandCaptureTask: Task<Void, Never>?
@@ -283,10 +278,6 @@ final class AppCore: ObservableObject {
         self.textReplacements = textReplacements
         textReplacementManager = TextReplacementManager(store: textReplacements)
         selectionTools = SelectionToolsManager()
-        let notes = NoteStore()
-        self.notes = notes
-        noteFolderSync = NoteFolderSyncManager(store: notes)
-        noteSync = NoteSyncManager(store: notes)
         aiChat = AIChatStore(openRouter: openRouter, localAI: localAI)
         aiCommands = AICommandStore(legacyRouting: openRouter.legacyRouting)
         quicklinkManager = QuicklinkManager(store: quicklinks)
@@ -380,9 +371,6 @@ final class AppCore: ObservableObject {
         quicklinks.onChange = { [weak self] in
             QuicklinkManager.invalidateOpenerCache()
             self?.plugins.reloadDynamicCommands(for: .quicklinks)
-        }
-        notes.onTitlesChanged = { [weak self] in
-            self?.plugins.reloadDynamicCommands(for: .note)
         }
         textReplacements.onSnippetsChanged = { [weak self] in
             self?.plugins.reloadDynamicCommands(for: .textReplacement)
@@ -553,11 +541,8 @@ final class AppCore: ObservableObject {
         let targetApp = NSWorkspace.shared.frontmostApplication
         let targetWindow = NSApp.keyWindow
         let targetResponder = targetWindow?.firstResponder
-        let localTarget = (targetResponder as? NSTextView).flatMap(LocalTextPasteTarget.init(editor:))
         let restore: () -> Void = { [weak targetWindow, weak targetResponder] in
-            if let localTarget {
-                localTarget.restoreFocus()
-            } else if targetApp?.processIdentifier == ProcessInfo.processInfo.processIdentifier,
+            if targetApp?.processIdentifier == ProcessInfo.processInfo.processIdentifier,
                 let targetWindow, targetWindow.isVisible {
                 targetWindow.makeKeyAndOrderFront(nil)
                 targetWindow.makeFirstResponder(targetResponder)
@@ -567,20 +552,11 @@ final class AppCore: ObservableObject {
         }
         quickClipboard.show(anchor: QuickClipboardAnchor.request(application: targetApp, mouse: mouse), application: targetApp, paste: { [weak self] item in
             guard let self else { return }
-            if let localTarget {
-                guard let text = item.text, localTarget.insert(text, restoringFocus: true),
-                    Paster.copy(item, store: clipboardStore) else {
-                    restore()
-                    clipboardPasteFailed()
-                    return
-                }
-            } else {
-                restore()
-                guard let targetApp, !targetApp.isTerminated,
-                    Paster.paste(item, store: clipboardStore, previousApp: targetApp) else {
-                    clipboardPasteFailed()
-                    return
-                }
+            restore()
+            guard let targetApp, !targetApp.isTerminated,
+                Paster.paste(item, store: clipboardStore, previousApp: targetApp) else {
+                clipboardPasteFailed()
+                return
             }
         }, restoreFocus: restore, openHistory: { [weak self] in self?.openClipboardFromQuickHistory() })
     }

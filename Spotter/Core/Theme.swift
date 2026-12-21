@@ -121,7 +121,6 @@ enum Theme {
 
     enum Radius {
         static let panel: CGFloat = 26
-        /// Any transparent plugin window's own corner — Notes and the screenshot editor.
         static let window: CGFloat = 20
         static let row: CGFloat = 10
         static let menu: CGFloat = 6
@@ -135,8 +134,6 @@ enum Theme {
         static let recorderKeyCap: CGFloat = 4
         /// The user chat bubble — rounder than a row, iMessage-adjacent.
         static let chatBubble: CGFloat = 14
-        /// A note's todo box. Small enough that anything rounder reads as a circle, not a checkbox.
-        static let noteCheckbox: CGFloat = 4
     }
 
     enum Size {
@@ -161,7 +158,7 @@ enum Theme {
         /// The compact composer, before the first send; the expanded chat keeps `quickAIWidth * 2`.
         static let quickAICompactWidth: CGFloat = (quickAIWidth * 1.5).rounded()
         static let quickAIComposerHeight: CGFloat = 32
-        static let quickAIHeaderHeight: CGFloat = noteGlassButton + Theme.Spacing.xl + Theme.Spacing.md
+        static let quickAIHeaderHeight: CGFloat = quickAIGlassButton + Theme.Spacing.xl + Theme.Spacing.md
         static let quickAIInitialTranscriptHeight: CGFloat = 120
         static let bottomBarHeight: CGFloat = 52
         static let rowIcon: CGFloat = 24
@@ -210,18 +207,7 @@ enum Theme {
         static let worldClockMapMarker: CGFloat = 6
         static let worldClockMapLabel: CGFloat = 10
         static let worldClockCityPickerHeight: CGFloat = 360
-        static let noteWindowWidth: CGFloat = 440
-        static let noteWindowHeight: CGFloat = 360
-        static let noteWindowMinimumWidth: CGFloat = 360
-        static let noteWindowMinimumHeight: CGFloat = 180
-        static let noteToolbarHeight: CGFloat = 48
-        static let noteGlassButton: CGFloat = 24
-        static let noteEmojiFont: CGFloat = 14.4
-        // Keep a generous hit target even though the emoji itself is small.
-        static let noteEmojiMarker: CGFloat = 32
-        static let noteDot: CGFloat = 5
-        static let noteDotSelected: CGFloat = 8
-        static let noteToolbarTitleInset: CGFloat = 80
+        static let quickAIGlassButton: CGFloat = 24
         /// Little state indicator dot next to a settings row title (Hyper Key active/needs-permission).
         static let statusDot: CGFloat = 6
         /// Gap between the bottom of the visible screen and the command HUD, clearing the Dock.
@@ -311,62 +297,31 @@ enum Theme {
         /// The OCR pointer paints the camera's lens and flash out in its body black and sets a white "Aa" there, in both appearances.
         static let screenshotCursorBody = adaptive(dark: .black, light: .black)
         static let screenshotCursorGlyph = adaptive(dark: .white, light: .white)
-        /// The Notes tint ramp. Each tint keeps its own pair of stops rather than one color at two
-        /// alphas: a hue that reads right over the dark window material turns muddy over the light
-        /// one, so the light stop is the deeper, less luminous version of the same color.
-        static func noteTintAccent(_ tint: NoteTint) -> Color {
-            adaptive(dark: darkNoteTint(tint), light: lightNoteTint(tint))
+        static func calendarAccent(_ tint: CalendarTint) -> Color {
+            adaptive(dark: darkCalendarTint(tint), light: lightCalendarTint(tint))
         }
 
-        /// The film the tint lays over the Note window, above `panelScrim`. It is deliberately not
-        /// attenuated by Window Transparency: transparency dissolves the scrim, and a tint that
-        /// dissolved with it would leave the most see-through windows the least identifiable.
-        static func noteTintWash(_ tint: NoteTint) -> Color {
-            adaptive(dark: darkNoteTint(tint).opacity(0.24), light: lightNoteTint(tint).opacity(0.16))
-        }
-
-        // Lined Paper's untinted page, rules and margin: Clackety Clack's paper stops, opaque in both appearances.
-        static let notePaperBackground = adaptive(
-            dark: Color(.sRGB, red: 41 / 255, green: 41 / 255, blue: 41 / 255),
-            light: Color(.sRGB, red: 1, green: 1, blue: 1))
-        static let notePaperRule = adaptive(
-            dark: Color(.sRGB, red: 67 / 255, green: 67 / 255, blue: 67 / 255),
-            light: Color(.sRGB, red: 187 / 255, green: 221 / 255, blue: 248 / 255))
-        static let notePaperMargin = adaptive(
-            dark: Color(.sRGB, red: 92 / 255, green: 69 / 255, blue: 76 / 255),
-            light: Color(.sRGB, red: 239 / 255, green: 165 / 255, blue: 171 / 255))
-        /// A tinted Note keeps its tint surface, so its rules are a neutral hairline that reads over any wash.
-        static let notePaperTintedRule = adaptive(dark: .white.opacity(0.14), light: .black.opacity(0.12))
-        /// A tinted Note's margin wears its own tint, as paper's red margin wears red.
-        static func notePaperTintedMargin(_ tint: NoteTint) -> Color {
-            adaptive(dark: darkNoteTint(tint).opacity(0.55), light: lightNoteTint(tint).opacity(0.55))
-        }
-
-        private static func darkNoteTint(_ tint: NoteTint) -> Color {
+        private static func darkCalendarTint(_ tint: CalendarTint) -> Color {
             switch tint {
             case .red: Color(red: 1.00, green: 0.42, blue: 0.42)
             case .orange: Color(red: 1.00, green: 0.62, blue: 0.31)
             case .yellow: Color(red: 1.00, green: 0.83, blue: 0.35)
             case .green: Color(red: 0.45, green: 0.83, blue: 0.47)
-            case .mint: Color(red: 0.36, green: 0.85, blue: 0.78)
             case .blue: Color(red: 0.40, green: 0.68, blue: 1.00)
             case .purple: Color(red: 0.70, green: 0.55, blue: 1.00)
             case .pink: Color(red: 1.00, green: 0.51, blue: 0.72)
-            case .graphite: Color(red: 0.62, green: 0.65, blue: 0.70)
             }
         }
 
-        private static func lightNoteTint(_ tint: NoteTint) -> Color {
+        private static func lightCalendarTint(_ tint: CalendarTint) -> Color {
             switch tint {
             case .red: Color(red: 0.85, green: 0.22, blue: 0.24)
             case .orange: Color(red: 0.85, green: 0.45, blue: 0.09)
             case .yellow: Color(red: 0.76, green: 0.58, blue: 0.05)
             case .green: Color(red: 0.20, green: 0.60, blue: 0.27)
-            case .mint: Color(red: 0.10, green: 0.60, blue: 0.55)
             case .blue: Color(red: 0.11, green: 0.44, blue: 0.85)
             case .purple: Color(red: 0.47, green: 0.31, blue: 0.85)
             case .pink: Color(red: 0.83, green: 0.26, blue: 0.50)
-            case .graphite: Color(red: 0.36, green: 0.39, blue: 0.44)
             }
         }
 
@@ -421,4 +376,8 @@ extension View {
         glassEffect(.regular.interactive().tint(Theme.Colors.glassFrost), in: shape)
             .tint(.clear)
     }
+}
+
+enum CalendarTint: String, CaseIterable {
+    case red, orange, yellow, green, blue, purple, pink
 }

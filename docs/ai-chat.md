@@ -19,8 +19,8 @@ empty, oversized, wrapped or cancelled answers never replace text. It uses no to
 use native paste and native keyboard selection of the current placeholder range, with bounded
 asynchronous confirmation of the full value and range. AX range setters are deliberately not trusted:
 Figma can acknowledge one without moving its canvas selection. A caret collapsed to either boundary of the placeholder is reselected with native arrow keys; unrelated ranges remain rejected. Every write rechecks the captured
-control and document; only the selected range changes. Spotter Notes retains its attributed-text path
-and excludes temporary progress/restoration from Undo. Progress writes stop on focus or document changes;
+control and document; only the selected range changes.
+Progress writes stop on focus or document changes;
 completion waits for an in-flight progress write, and cancellation restores only after it settles.
 
 Copy-only editors without a verifiable full document keep their original selection until the complete

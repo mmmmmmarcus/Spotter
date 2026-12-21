@@ -46,7 +46,6 @@ Spotter requires **macOS 26 or later**.
 ### Work with text and content
 
 - Search and paste text or image clipboard history back into the app you were using.
-- Keep unlimited local Markdown notes and todos in a keyboard-first floating workspace.
 - Expand personal text-replacement triggers without recording arbitrary typing.
 - Transform selected text, search it, translate it, define it bilingually or check its grammar.
 - Find and insert emoji and symbols from a native grid.

@@ -92,11 +92,7 @@ final class AISelectionReplacement {
             throw AISpellingResponse.Failure.selectionChanged
         }
         if pid == ProcessInfo.processInfo.processIdentifier {
-            guard let view = NSApp.keyWindow?.firstResponder as? NSTextView,
-                  view.identifier == SelectedTextCapture.localSourceIdentifier,
-                  localSelectionMatches(view, range: view.selectedRange(), text: text)
-            else { throw AISpellingResponse.Failure.unsupportedControl }
-            return captureLocal(view)
+            throw AISpellingResponse.Failure.unsupportedControl
         }
         guard AXIsProcessTrusted() else { throw AISpellingResponse.Failure.unsupportedControl }
         return capturePasteFallback(text: text, pid: pid)
