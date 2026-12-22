@@ -254,6 +254,8 @@ final class AppCore: ObservableObject {
 
     private lazy var windowController = PaletteWindowController(core: self)
     private lazy var quickClipboard = QuickClipboardController(store: clipboardStore, hotKeys: hotKeys)
+    /// The open Quick Clipboard menu came from typing "@@", so further typing closes it.
+    private var typedQuickClipboard = false
     lazy var quickAIChat: QuickAIChatController = {
         let controller = QuickAIChatController(chat: aiChat, router: openRouter) { [weak self] in
             self?.showSettings(plugin: .aiChat)
@@ -285,6 +287,19 @@ final class AppCore: ObservableObject {
             guard let textReplacements else { return source }
             let context = Self.dynamicTemplateContext(snippets: textReplacements.snippets)
             return DynamicTemplate.expand(source, context: context).text
+        }
+        textReplacementManager.quickClipboardTriggerEnabled = settings.clipboardTypedTrigger
+        settings.onClipboardTypedTriggerChanged = { [weak self] in
+            guard let self else { return }
+            textReplacementManager.quickClipboardTriggerEnabled = settings.clipboardTypedTrigger
+        }
+        textReplacementManager.onQuickClipboardTrigger = { [weak self] count in
+            self?.showTypedQuickClipboard(deletingTyped: count)
+        }
+        textReplacementManager.onQuickClipboardInterrupted = { [weak self] in
+            guard let self, typedQuickClipboard, quickClipboard.isVisible else { return }
+            typedQuickClipboard = false
+            quickClipboard.dismiss()
         }
         quicklinkManager.contextProvider = { [weak textReplacements] in
             Self.dynamicTemplateContext(snippets: textReplacements?.snippets ?? [])
@@ -520,6 +535,7 @@ final class AppCore: ObservableObject {
     }
 
     func toggleQuickClipboard() {
+        typedQuickClipboard = false
         if quickClipboard.isVisible {
             quickClipboard.dismiss(restoringFocus: true)
             return
@@ -559,6 +575,31 @@ final class AppCore: ObservableObject {
                 return
             }
         }, restoreFocus: restore, openHistory: { [weak self] in self?.openClipboardFromQuickHistory() })
+    }
+
+    /// "@@" typed into another app's text field: the menu opens at the caret and a paste replaces the trigger.
+    private func showTypedQuickClipboard(deletingTyped count: Int) {
+        guard let targetApp = NSWorkspace.shared.frontmostApplication,
+            targetApp.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+            !screenshot.isCapturing, !quickClipboard.isVisible else { return }
+        typedQuickClipboard = true
+        quickClipboard.show(anchor: QuickClipboardAnchor.request(application: targetApp, mouse: NSEvent.mouseLocation), application: targetApp, paste: { [weak self] item in
+            guard let self else { return }
+            typedQuickClipboard = false
+            guard !targetApp.isTerminated else {
+                clipboardPasteFailed()
+                return
+            }
+            // Paster's ⌘V lands after a short delay, so the deletions posted now reach the field first.
+            if Paster.paste(item, store: clipboardStore, previousApp: targetApp) {
+                textReplacementManager.deleteTypedTrigger(count)
+            } else {
+                clipboardPasteFailed()
+            }
+        }, restoreFocus: { [weak self] in
+            self?.typedQuickClipboard = false
+            targetApp.activate()
+        }, openHistory: { [weak self] in self?.openClipboardFromQuickHistory() })
     }
 
     private func openClipboardFromQuickHistory() {

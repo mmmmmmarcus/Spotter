@@ -28,11 +28,11 @@ private func textReplacementEventTapCallback(
         maxStringLength: units.count, actualStringLength: &actualLength, unicodeString: &units)
     let text = String(utf16CodeUnits: units, count: actualLength)
 
-    let match = MainActor.assumeIsolated {
+    let typed = MainActor.assumeIsolated {
         manager.handleKeyDown(keyCode: keyCode, flagsRaw: flags, marker: marker, text: text)
     }
-    if let match {
-        Task { @MainActor [weak manager] in manager?.apply(match) }
+    if let typed {
+        Task { @MainActor [weak manager] in manager?.handle(typed) }
     }
     return Unmanaged.passUnretained(event)
 }
@@ -55,7 +55,18 @@ final class TextReplacementManager: ObservableObject {
     private var runLoopSource: CFRunLoopSource?
     private var healthTimer: Timer?
     private var sessionTokens: [NotificationToken] = []
+    private var awaitsQuickClipboardInput = false
     var expandReplacement: ((String) -> String)?
+    /// Fired when "@@" is typed; the argument is how many typed characters a paste must first delete.
+    var onQuickClipboardTrigger: ((Int) -> Void)?
+    /// Fired on the first keystroke after the trigger that the Quick Clipboard menu does not claim.
+    var onQuickClipboardInterrupted: (() -> Void)?
+    var quickClipboardTriggerEnabled = false {
+        didSet {
+            guard quickClipboardTriggerEnabled != oldValue else { return }
+            reload(prefix: store.prefix, snippets: store.snippets)
+        }
+    }
 
     init(store: TextReplacementStore) {
         self.store = store
@@ -94,8 +105,13 @@ final class TextReplacementManager: ObservableObject {
 
     fileprivate func handleKeyDown(
         keyCode: Int, flagsRaw: UInt64, marker: Int64, text: String
-    ) -> TextReplacementMatch? {
+    ) -> TextTypingEvent? {
         guard marker != HyperKeyTap.syntheticTag else { return nil }
+        if awaitsQuickClipboardInput {
+            let claimed = Self.quickClipboardNavigationKeys.contains(keyCode)
+            if !claimed || Self.quickClipboardClosingKeys.contains(keyCode) { awaitsQuickClipboardInput = false }
+            if !claimed { Task { @MainActor [weak self] in self?.onQuickClipboardInterrupted?() } }
+        }
         let flags = CGEventFlags(rawValue: flagsRaw)
         let commandFlags = CGEventFlags([.maskCommand, .maskControl, .maskAlternate])
         if !flags.intersection(commandFlags).isEmpty {
@@ -118,8 +134,33 @@ final class TextReplacementManager: ObservableObject {
         return engine.consume(text)
     }
 
+    private static let quickClipboardNavigationKeys: Set<Int> = [
+        kVK_Escape, kVK_Tab, kVK_Return, kVK_ANSI_KeypadEnter,
+        kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow,
+    ]
+    private static let quickClipboardClosingKeys: Set<Int> = [kVK_Escape, kVK_Return, kVK_ANSI_KeypadEnter]
+
     fileprivate func resetPendingInput() {
         engine.reset()
+        awaitsQuickClipboardInput = false
+    }
+
+    fileprivate func handle(_ event: TextTypingEvent) {
+        switch event {
+        case .snippet(let match):
+            apply(match)
+        case .quickClipboard(let deletionCount):
+            guard isRunning, status == .active else { return }
+            awaitsQuickClipboardInput = true
+            onQuickClipboardTrigger?(deletionCount)
+        }
+    }
+
+    /// Removes the typed trigger right before a paste, with marked events neither tap rewrites.
+    func deleteTypedTrigger(_ count: Int) {
+        guard isRunning, Permissions.isAccessibilityTrusted() else { return }
+        let source = CGEventSource(stateID: .combinedSessionState)
+        for _ in 0..<count { postKey(CGKeyCode(kVK_Delete), source: source) }
     }
 
     fileprivate func reenable() {
@@ -127,7 +168,7 @@ final class TextReplacementManager: ObservableObject {
         if let tapPort { CGEvent.tapEnable(tap: tapPort, enable: true) }
     }
 
-    fileprivate func apply(_ match: TextReplacementMatch) {
+    private func apply(_ match: TextReplacementMatch) {
         guard isRunning, status == .active, Permissions.isAccessibilityTrusted() else { return }
         let source = CGEventSource(stateID: .combinedSessionState)
         for _ in 0..<match.deletionCount {
@@ -140,7 +181,9 @@ final class TextReplacementManager: ObservableObject {
     }
 
     private func reload(prefix: String, snippets: [Snippet]) {
-        engine = TextReplacementEngine(prefix: prefix, snippets: snippets)
+        engine = TextReplacementEngine(
+            prefix: prefix, snippets: snippets,
+            quickClipboardTrigger: quickClipboardTriggerEnabled ? TextReplacementEngine.quickClipboardTrigger : nil)
         guard isRunning else { return }
         syncTapPresence()
     }

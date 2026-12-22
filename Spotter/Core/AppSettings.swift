@@ -26,6 +26,7 @@ final class AppSettings: ObservableObject {
         static let clipboardRetention = "clipboardRetentionDays"
         static let clipboardDisabledApps = "clipboardDisabledApps"
         static let clipboardTextSearch = "\(Bundle.main.bundleIdentifier ?? "com.spotter.app1").clipboardTextSearch"
+        static let clipboardTypedTrigger = "\(Bundle.main.bundleIdentifier ?? "com.spotter.app1").clipboardTypedTrigger"
         static let hyperKey = "hyperKeyPhysicalKey"
         static let hyperKeyIncludesShift = "hyperKeyIncludesShift"
         static let hyperKeyQuickPress = "hyperKeyQuickPress"
@@ -61,6 +62,16 @@ final class AppSettings: ObservableObject {
     @Published var clipboardTextSearch: Bool {
         didSet { defaults.set(clipboardTextSearch, forKey: Key.clipboardTextSearch) }
     }
+
+    /// Typing "@@" in any text field opens Quick Clipboard History at the caret.
+    @Published var clipboardTypedTrigger: Bool {
+        didSet {
+            defaults.set(clipboardTypedTrigger, forKey: Key.clipboardTypedTrigger)
+            onClipboardTypedTriggerChanged?()
+        }
+    }
+
+    var onClipboardTypedTriggerChanged: (() -> Void)?
 
     @Published var launchAtLogin: Bool {
         didSet { LaunchAtLogin.set(launchAtLogin) }
@@ -189,6 +200,9 @@ final class AppSettings: ObservableObject {
             defaults.stringArray(forKey: Key.clipboardDisabledApps)
             ?? ["com.apple.keychainaccess", "com.apple.Passwords"]
         clipboardTextSearch = defaults.bool(forKey: Key.clipboardTextSearch)
+        clipboardTypedTrigger =
+            defaults.object(forKey: Key.clipboardTypedTrigger) == nil
+            || defaults.bool(forKey: Key.clipboardTypedTrigger)
         launchAtLogin = LaunchAtLogin.isEnabled
         showInDock = defaults.bool(forKey: Key.showInDock)
         hyperKey =

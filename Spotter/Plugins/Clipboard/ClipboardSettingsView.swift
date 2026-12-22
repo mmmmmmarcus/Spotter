@@ -27,6 +27,13 @@ struct ClipboardSettingsView: View {
                     }
                 }
                 SettingsRow(
+                    title: "Type @@ to Open Quick History",
+                    subtitle: "Opens Quick Clipboard History at the text cursor; choosing an entry replaces the @@."
+                ) {
+                    Toggle("", isOn: $settings.clipboardTypedTrigger)
+                        .labelsHidden()
+                }
+                SettingsRow(
                     title: "Search Text in Images & PDFs",
                     subtitle: "Indexes copied images and PDF files on this Mac with Vision and PDFKit."
                 ) {

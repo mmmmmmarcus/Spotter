@@ -130,8 +130,16 @@ struct TextReplacementMatch: Equatable, Sendable {
     let deletionCount: Int
 }
 
+enum TextTypingEvent: Equatable, Sendable {
+    case snippet(TextReplacementMatch)
+    /// The typed Quick Clipboard trigger is left in the text; it is deleted only once an entry is pasted.
+    case quickClipboard(deletionCount: Int)
+}
+
 /// Keeps only a suffix that can still become a configured trigger, never an arbitrary typing history.
 struct TextReplacementEngine: Sendable {
+    static let quickClipboardTrigger = "@@"
+
     private struct Trigger: Sendable {
         let folded: String
         let source: String
@@ -140,11 +148,12 @@ struct TextReplacementEngine: Sendable {
     }
 
     private let triggers: [Trigger]
+    private let quickClipboard: String?
     private(set) var pendingCharacterCount = 0
     private var pending = ""
 
     /// Only keyworded snippets become triggers; palette-only snippets never touch typing.
-    init(prefix: String, snippets: [Snippet]) {
+    init(prefix: String, snippets: [Snippet], quickClipboardTrigger: String? = nil) {
         triggers = snippets.compactMap { snippet in
             guard let keyword = snippet.keyword else { return nil }
             let source = prefix + keyword
@@ -152,28 +161,36 @@ struct TextReplacementEngine: Sendable {
                 folded: source.lowercased(), source: source, replacement: snippet.content,
                 deletionCount: source.count)
         }
+        quickClipboard = quickClipboardTrigger?.lowercased()
     }
 
-    var isEmpty: Bool { triggers.isEmpty }
+    var isEmpty: Bool { triggers.isEmpty && quickClipboard == nil }
 
-    mutating func consume(_ input: String) -> TextReplacementMatch? {
-        guard !triggers.isEmpty else {
+    mutating func consume(_ input: String) -> TextTypingEvent? {
+        guard !isEmpty else {
             reset()
             return nil
         }
 
+        var event: TextTypingEvent?
         for character in input.lowercased() {
             let candidate = pending + String(character)
             if let trigger = triggers.first(where: { $0.folded == candidate }) {
                 reset()
-                return TextReplacementMatch(
+                return .snippet(TextReplacementMatch(
                     trigger: trigger.source, replacement: trigger.replacement,
-                    deletionCount: trigger.deletionCount)
+                    deletionCount: trigger.deletionCount))
             }
             pending = longestViableSuffix(of: candidate)
             pendingCharacterCount = pending.count
+            // Pending survives the clipboard trigger so a snippet sharing its prefix can still complete; a third @ does not reopen.
+            if let quickClipboard, candidate == quickClipboard {
+                event = .quickClipboard(deletionCount: quickClipboard.count)
+            } else {
+                event = nil
+            }
         }
-        return nil
+        return event
     }
 
     mutating func deleteBackward() {
@@ -191,6 +208,7 @@ struct TextReplacementEngine: Sendable {
         for start in characters.indices {
             let suffix = String(characters[start...])
             if triggers.contains(where: { $0.folded.hasPrefix(suffix) }) { return suffix }
+            if let quickClipboard, quickClipboard.hasPrefix(suffix) { return suffix }
         }
         return ""
     }

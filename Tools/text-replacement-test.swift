@@ -15,7 +15,7 @@ struct TextReplacementTests {
         expect(engine.pendingCharacterCount == 0, "unrelated text is not retained")
         expect(engine.consume("@") == nil, "partial prefix waits")
         expect(engine.pendingCharacterCount == 1, "only partial trigger is retained")
-        expect(engine.consume("@GMAIL")?.replacement == "abc@gmail.com", "matching ignores case")
+        expect(snippet(engine.consume("@GMAIL"))?.replacement == "abc@gmail.com", "matching ignores case")
         expect(engine.pendingCharacterCount == 0, "a completed match clears pending input")
         expect(
             TextReplacementEngine(prefix: "@@", snippets: [paletteOnly]).isEmpty,
@@ -25,12 +25,35 @@ struct TextReplacementTests {
         _ = engine.consume("@@gmai")
         engine.deleteBackward()
         expect(engine.pendingCharacterCount == 5, "backspace updates partial trigger")
-        expect(engine.consume("il")?.trigger == "@@gmail", "typing can continue after backspace")
+        expect(snippet(engine.consume("il"))?.trigger == "@@gmail", "typing can continue after backspace")
 
         engine.reset()
-        let match = engine.consume("prefix@@gmail")
+        let match = snippet(engine.consume("prefix@@gmail"))
         expect(match?.deletionCount == 7, "match deletes the complete trigger")
         expect(match?.replacement == "abc@gmail.com", "match returns replacement text")
+
+        var typed = TextReplacementEngine(
+            prefix: "@@", snippets: [gmail], quickClipboardTrigger: TextReplacementEngine.quickClipboardTrigger)
+        expect(!TextReplacementEngine(prefix: "@@", snippets: [], quickClipboardTrigger: "@@").isEmpty,
+            "the clipboard trigger alone keeps the matcher live")
+        expect(typed.consume("hello @") == nil, "one @ waits")
+        expect(typed.consume("@") == .quickClipboard(deletionCount: 2), "@@ opens Quick Clipboard")
+        expect(snippet(typed.consume("gmail"))?.replacement == "abc@gmail.com",
+            "a snippet sharing the @@ prefix still expands after the trigger")
+        typed.reset()
+        expect(typed.consume("@@") == .quickClipboard(deletionCount: 2), "@@ fires within one input chunk")
+        expect(typed.consume("@") == nil, "a third @ does not reopen")
+        expect(typed.consume("@") == nil, "a fourth @ does not reopen either")
+        typed.reset()
+        expect(typed.consume("a@@") == .quickClipboard(deletionCount: 2), "@@ fires after other text")
+        expect(typed.consume("x") == nil && typed.pendingCharacterCount == 0,
+            "typing past the trigger retains nothing that cannot still match")
+        var clipboardOnly = TextReplacementEngine(prefix: "@@", snippets: [], quickClipboardTrigger: "@@")
+        expect(clipboardOnly.consume("@@") == .quickClipboard(deletionCount: 2), "the trigger works with no snippets")
+        _ = clipboardOnly.consume("private words")
+        expect(clipboardOnly.pendingCharacterCount == 0, "ordinary typing is not retained")
+        var disabled = TextReplacementEngine(prefix: "@@", snippets: [gmail])
+        expect(disabled.consume("@@") == nil, "the trigger stays off unless enabled")
 
         let trimmed = try! SnippetValidator.normalizedSnippet(
             Snippet(name: " Work ", content: "hello", keyword: "  work  "), among: [])
@@ -86,6 +109,11 @@ struct TextReplacementTests {
 
         print("Snippets: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
+    }
+
+    private static func snippet(_ event: TextTypingEvent?) -> TextReplacementMatch? {
+        if case .snippet(let match) = event { return match }
+        return nil
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

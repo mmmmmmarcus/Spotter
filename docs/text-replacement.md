@@ -34,7 +34,8 @@ import, and new backups' keywordless snippets are simply dropped by old app vers
 ## Lifecycle and permission
 
 The plugin ships enabled. The event tap only installs once at least one *keyworded* snippet exists
-and the Accessibility grant is present, so the default state observes nothing; palette search and
+or the Clipboard setting **Type @@ to Open Quick History** is on (the default), and the
+Accessibility grant is present; palette search and
 paste never need the tap. Its registration declares Accessibility so System → Permissions lists the
 dependency. `TextReplacementManager` installs a modifying session event tap only while the plugin is
 enabled; ending the user session or revoking Accessibility tears down or disables the tap. A one-second health check retries after the user grants permission and revives a
@@ -67,6 +68,18 @@ manager posts one synthetic Backspace per trigger character, followed by Unicode
 the snippet. These events carry the same source marker used by Hyper Key, so neither event tap
 reacts to or rewrites them. Expansion never reads or changes the clipboard (palette copy/paste, an
 explicit user action, goes through `Paster` like every other palette paste).
+
+## The @@ Quick Clipboard trigger
+
+The same engine optionally carries one built-in trigger, `TextReplacementEngine.quickClipboardTrigger`
+(`@@`), enabled by `AppSettings.clipboardTypedTrigger` (on by default, synced as
+`clipboardTypedTrigger`). It joins the viable-suffix test, so typing retained is still only a suffix
+that can become a trigger. A match returns `.quickClipboard` but keeps the pending `@@`, so a snippet
+using the default `@@` prefix still expands if typing continues; a third `@` does not reopen. The
+typed `@@` stays in the field: `AppCore.showTypedQuickClipboard` opens Quick Clipboard History at the
+caret of the frontmost non-Spotter app, any keystroke the menu does not claim (anything but Escape,
+Tab, Return and arrows) closes it, and only choosing an entry posts two marked Backspaces before
+`Paster`'s delayed ⌘V. Dismissal leaves the text untouched.
 
 ## Persistence and Settings
 

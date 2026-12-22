@@ -414,8 +414,8 @@ Never break these without an explicit task to do so.
   [`docs/settings-sync.md`](docs/settings-sync.md).
 - **Snippets' expansion never records arbitrary typing or uses the clipboard.** The plugin keeps its
   historical `text-replacement` identity (IDs, keys, file names); its matcher retains only a suffix
-  that can still become a configured trigger (built from keyworded snippets only — palette-only
-  snippets never touch typing), and its synthetic deletion/insertion events use the shared
+  that can still become a configured trigger (built from keyworded snippets plus the optional built-in `@@` Quick
+  Clipboard trigger — palette-only snippets never touch typing), and its synthetic deletion/insertion events use the shared
   event-source marker so neither its own tap nor Hyper Key rewrites them.
 - **Hotkeys persist under legacy `KeyboardShortcuts_<name>` UserDefaults keys** (from the removed
   KeyboardShortcuts package) so old bindings survive — and a `.combo` binding must keep encoding as

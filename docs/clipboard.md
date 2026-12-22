@@ -185,6 +185,9 @@ at launch.
 ## Quick Clipboard History
 
 `Quick Clipboard History` is a launcher command and an assignable global action in Settings → Shortcuts.
+Typing `@@` in another app's text field also opens it at the caret (Settings → Clipboard → **Type @@
+to Open Quick History**, on by default); a paste replaces the `@@`. The trigger rides the Snippets
+typing matcher — see [text-replacement.md](text-replacement.md#the--quick-clipboard-trigger).
 It defaults to **⌃⌘Z** under `KeyboardShortcuts_plugin.clipboard.quick-history`, participating in trusted
 shortcut backup/sync. Before hotkeys register, a one-time migration transfers an existing ⌃⌘Z from
 Clipboard History if Quick Clipboard History has no binding. Custom bindings stay intact. The migration

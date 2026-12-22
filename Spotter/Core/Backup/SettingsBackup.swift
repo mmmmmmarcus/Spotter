@@ -106,6 +106,7 @@ extension SettingsBackup {
             clipboardRetentionDays: s.clipboardRetention.rawValue,
             clipboardDisabledApps: s.clipboardDisabledApps,
             clipboardTextSearch: s.clipboardTextSearch,
+            clipboardTypedTrigger: s.clipboardTypedTrigger,
             launchAtLogin: s.launchAtLogin,
             hyperKey: s.hyperKey.rawValue,
             hyperKeyIncludesShift: s.hyperKeyIncludesShift,
@@ -436,6 +437,10 @@ extension SettingsBackup {
                 settings.clipboardTextSearch = flag
                 core.clipboardTextIndexer.setEnabled(flag)
             }
+            count += 1
+        }
+        if let flag = s.clipboardTypedTrigger {
+            settings.clipboardTypedTrigger = flag
             count += 1
         }
         if let launch = s.launchAtLogin {

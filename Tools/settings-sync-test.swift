@@ -127,6 +127,7 @@ struct SettingsSyncTests {
             clipboardRetentionDays: 30,
             clipboardDisabledApps: ["com.apple.Passwords"],
             clipboardTextSearch: true,
+            clipboardTypedTrigger: false,
             launchAtLogin: true,
             hyperKey: "capsLock",
             hyperKeyIncludesShift: false,
@@ -232,6 +233,7 @@ struct SettingsSyncTests {
             encode(decodedPrefs) == encode(prefs),
             "a plugin preference did not survive encode → decode")
         precondition(decodedSettings.clipboardTextSearch == true)
+        precondition(decodedSettings.clipboardTypedTrigger == false, "turning the @@ trigger off must round-trip")
         let raycast = decodedPrefs.raycastExtensions
         precondition(raycast?.packageManager == "pnpm")
         precondition(raycast?.appearances?["github"]?.tint == "indigo")
@@ -250,7 +252,7 @@ struct SettingsSyncTests {
     /// A v3 file written before a field existed must decode, and that field must read as "unset" —
     /// which is what makes the apply path leave this Mac's own value alone rather than resetting it.
     private static func testOlderFileLeavesNewFieldsUnset() {
-        let newFields = ["currencyRatesEnabled", "settingsSyncMigrations", "openRouterChatEffort", "openRouterWebSearch", "clipboardTextSearch", "translationProvider"]
+        let newFields = ["currencyRatesEnabled", "settingsSyncMigrations", "openRouterChatEffort", "openRouterWebSearch", "clipboardTextSearch", "clipboardTypedTrigger", "translationProvider"]
         var object = jsonObject(encode(populatedSettings()))
         for field in newFields {
             precondition(object[field] != nil, "\(field) is missing from the fixture")
@@ -262,6 +264,7 @@ struct SettingsSyncTests {
         precondition(decoded.settingsSyncMigrations == nil)
         precondition(decoded.openRouterWebSearch == nil, "old snapshots must leave the receiving Mac's search setting intact")
         precondition(decoded.clipboardTextSearch == nil, "old snapshots must leave the receiving Mac's text indexing alone")
+        precondition(decoded.clipboardTypedTrigger == nil, "old snapshots must leave the receiving Mac's @@ trigger alone")
         precondition(decoded.translationProvider == nil, "old snapshots must leave the receiving Mac's translation provider intact")
         precondition(decoded.chatChoice == AIModelChoice(model: "vendor/fast"),
             "a Jev-era snapshot's Everyday tier is its chat model")

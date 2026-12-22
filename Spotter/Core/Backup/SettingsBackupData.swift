@@ -27,6 +27,7 @@ struct SettingsBackupData: Codable, Sendable {
     var clipboardRetentionDays: Int?
     var clipboardDisabledApps: [String]?
     var clipboardTextSearch: Bool?
+    var clipboardTypedTrigger: Bool?
     var launchAtLogin: Bool?
     var hyperKey: String?
     var hyperKeyIncludesShift: Bool?
