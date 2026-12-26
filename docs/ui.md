@@ -134,13 +134,6 @@ Black at a given alpha reads heavier than white, so the light column is a tuned 
 | `cardStroke`     | white 0.10 | black 0.10 | the same borders, and `PanelCard`'s inset dividers|
 | `surfaceGlow`    | white 0.06 | black 0.05 | icon placeholder tile, Onboarding glow           |
 | `glassFrost`     | white 0.05 | white 0.30 | tint layered into the floating glass             |
-| `screenshotSelectionBorder` | white 1.00 | black 1.00 | screenshot selection outline             |
-| `screenshotHitSurface` | black 1/255 | black 1/255 | visually clear capture-panel hit surface   |
-| `screenshotSelectionOverlay` | white 0.05 | black 0.05 | selected capture region fill            |
-| `screenshotSizeLabelBackground` | black 0.65 | black 0.65 | drag size readout pill                 |
-| `screenshotSizeLabelText` | white 1.00 | white 1.00 | drag size readout digits               |
-| `screenshotCursorBody` | black 1.00 | black 1.00 | OCR pointer lens and flash cover       |
-| `screenshotCursorGlyph` | white 1.00 | white 1.00 | OCR pointer "Aa" glyph                 |
 
 `glassFrost` is the one token that stays white in both: it brightens the glass, and a dark tint over
 light glass reads as a shadow rather than frost.
@@ -287,7 +280,7 @@ Glass is **only** for floating controls, never the main surface.
 - `View.frosted(in:)` = `glassEffect(.regular.interactive().tint(glassFrost), in:)` + `.tint(.clear)` — interactive lensing with a whitish frost tint (`glassFrost`) so the glass reads brighter than clear. Used on the action-group capsule, and clipboard type dropdown; tune the frost amount via the `glassFrost` token, not per call site.
 - **Menus are in-window overlays, not system popovers.** `.contextMenu`/`NSMenu` stall clicks for seconds inside a `LazyVStack` and spill outside the panel. Use `PopoverMenu` anchored to a bottom corner via `.overlay`, inset `menuInset` (8pt) so its own corner isn't clipped by the panel's.
 - **`PopoverMenu`** uses `glassEffect(.regular, in: RoundedRectangle(menuPanel 16))` with **no hand-tuned shadow** — Tahoe glass carries its own elevation; adding a drop shadow reads heavy and non-native.
-- For *buttons*, use the system styles rather than wrapping a plain button in glass: `.buttonStyle(.glass)`, and `.glassProminent` for the one primary action in a group. `.buttonBorderShape(.circle)`/`.capsule` sets the shape, and a `GlassEffectContainer` with small spacing merges neighbouring glass shapes into one control (the editor's undo/redo pair). The screenshot editor's action bar is the reference — icon-only `Label`s, so one string serves as both tooltip and VoiceOver name, and Copy is the prominent one.
+- For *buttons*, use the system styles rather than wrapping a plain button in glass: `.buttonStyle(.glass)`, and `.glassProminent` for the one primary action in a group. `.buttonBorderShape(.circle)`/`.capsule` sets the shape, and a `GlassEffectContainer` with small spacing merges neighbouring glass shapes into one control.
 - `PopoverMenuRow`: leading glyph, label, trailing shortcut glyph, `menuHover` fill on hover, `menuRow 10` corner. Menus animate in with `.opacity + .scale(0.96)` from the anchored corner, `easeOut 0.14`.
 - The glyph is a `PopoverMenuIcon`: `.symbol` (SF Symbol, `hierarchical`, secondary — or **red** when `isDestructive`) or `.file` (a real app icon via `IconCache`, used by the paste rows to show the paste target). `PopoverMenuItem` keeps a `systemImage:` convenience init, so symbol rows read exactly as before.
 - **Both glyph kinds share one square `menuIcon` (20) slot**, which is what makes symbol and app-icon rows read as the same size and pins a single row height. 20 is deliberately larger than the artwork looks: an `IconCache` icon paints only ~85% of its canvas (13pt visible at a 16pt slot), while a `.body` SF Symbol renders 17–18pt tall — at 20 the icon lands on 17pt and the two match. Measure before changing it.
@@ -322,49 +315,6 @@ A no-op's glyph is `.secondary` — it reports that nothing happened. Beyond sys
 subsystem can call `hud.show(title:symbol:)`. Built-in and custom Commands always use this brief
 surface rather than launcher background-task rows; genuinely long-running workflows keep their state
 available through Background Tasks.
-
-### Screenshot preview thumbnail — `Plugins/Screenshot/ScreenshotPreviewHUD.swift`
-
-A capture reports through its own thumbnail rather than the worded HUD: no text, symbol or button,
-just the shot in a 4pt white frame (4pt radius, `0/4/16` 40%-black shadow spread by 4) aspect-fitted
-into 124×73pt, at the same centered `hudBottomMargin` placement. The frame is white in both
-appearances because it is artwork, not chrome. It resolves from a 10pt blur to sharp over 0.26s and
-blurs back out over 0.18s, in place — no scale, no offset. Clicking it, pressing Return or lifting it
-with a scroll opens the editor; pushing it down with a scroll dismisses it, as does another app
-activating, 3.5s passing, or a click. Hovering holds it. Like the command HUD the panel never becomes
-key, which is why Return is a transient Carbon key rather than a responder-chain key press, and why
-the scroll is read through an `NSHostingView` subclass rather than a SwiftUI gesture.
-
-## Screenshot selection overlay — `Plugins/Screenshot/ScreenshotManager.swift`
-
-Screenshot is deliberately outside the palette surface: one transparent AppKit panel covers each
-display only for the duration of an explicit capture. The panels are non-activating, accept the first
-mouse click and leave the current app frontmost. For the bounded session the system pointer is replaced
-by macOS's own cursors — the **Window and menu screenshot camera** in screenshot and window mode, read
-from HIServices' `screenshotwindow` resource with its own hotspot and shadow; OCR mode paints its lens
-and flash out in `screenshotCursorBody` and sets a `screenshotCursorGlyph` "Aa" where the lens was. It is not a second shape painted into the overlay. While dragging, a `screenshotSizeLabel*`
-pill beside the pointer reads the region's size as `213×314`. Full-display cursor
-rects plus active-always mouse-move and explicit drag updates prevent Option-key release or the
-previous app's cursor rect from restoring the arrow before mouse-down, the window server is allowed
-to honor a background app's cursor for the session, and every exit restores the exact prior cursor.
-Space advances a three-step picking cycle and Tab swaps text recognition in and out; the pointer
-changes outright rather than animating, because it is the only indicator of which mode is live and
-has to be legible the instant the key lands. Window mode reuses the region overlay tokens: the hovered window is filled with
-`screenshotSelectionOverlay` and outlined with `screenshotSelectionBorder`, so both modes read as one
-surface.
-The panel fills with `screenshotHitSurface`, one black 8-bit alpha step that is visually clear but
-keeps the whole panel mouse-hittable on macOS 26; a fully transparent overlay lets presses fall
-through. The selected rectangle replaces that pixel content with `screenshotSelectionOverlay`, an
-exact 5% fill, then uses `screenshotSelectionBorder` for a one-physical-pixel outline. Both follow
-the system appearance — white on dark, black on light — because a black outline vanishes into a dark
-desktop. When
-Rounded Corners is enabled, both use a four-physical-pixel radius after converting through the panel's
-backing scale, matching the four-pixel alpha mask applied to the copied TIFF. There is no custom window
-chrome or persisted geometry. Hiding all panels before sampling pixels is load-bearing; otherwise the
-selection treatment becomes part of the screenshot.
-
-The screenshot editor reserves separate 40-point side columns for tools and colors, with 12-point
-gaps to the aspect-fitted image. Undo/redo share one glass capsule with two independent hit targets.
 
 ## Confirmation card — `Features/ConfirmationCard.swift`
 
@@ -436,9 +386,7 @@ shares the palette's `Theme` vocabulary. It reads as macOS System Settings, not 
   Events to that are installed on this Mac, each reading *Granted*, *Denied* (with Open Settings),
   *Not yet asked* or *Not running*. **"Not running" is a resting state, not a fault** — macOS reports
   no stored grant for a stopped app, Spotter sends it nothing either, and launching one to find out
-  is forbidden. The Screen Recording row, once it has raised the system prompt, says that macOS
-  applies the new grant at Spotter's next launch, because the button genuinely cannot change the row
-  now.
+  is forbidden.
 
 Shortcut group headings remain clickable to fold their rows, with no hover background.
 General includes a Weather section with Location and Update Now on one row, plus Units. The former
@@ -641,10 +589,6 @@ name and recorder columns; they have no launcher visibility checkbox or alias fi
 World Clock places an offline 6:1 cropped world map above its shared city list, with saved-city markers,
 a daylight overlay and collision-aware labels. It shares the list scroll and palette frame.
 
-Screenshot selection overlays never become key or main and accept pointer input without taking
-first responder. This preserves menu tracking across Option changes. Escape, Space and Tab are
-claimed through the shared transient shortcut mechanism only while the selection is visible.
-
 ## Quick Clipboard History
 
 Full Clipboard History can append **Related Results** from optional local semantic search, while exact
@@ -745,7 +689,7 @@ Escape and click-away dismiss it. The typed Translate page retains its existing 
 Quick AI Chat opens with a 220 ms fade and an 8-point upward settle, and closes with a
 140 ms fade. Its two expansion stages use a 300 ms critically damped response without overshoot;
 interrupted transitions resume from the current frame. Reduce Motion removes window movement and
-keeps the fade. Screenshot cleanup hides the panel immediately. Waiting and tool progress are
+keeps the fade. Waiting and tool progress are
 text-only with the existing shimmer; failure rows retain their warning symbol.
 
 ## Raycast extensions
@@ -792,9 +736,6 @@ It retains its existing all-Spaces and full-screen auxiliary behavior. History s
 History capsules have solid black backgrounds; the bottom input retains its gradient. History stays in the right control group after opening a session. A selected capsule shares its background geometry with the chat surface during the transition, with opacity-only motion reduction.
 
 Current-application menu commands appear directly in typed Palette results with application and menu path labels. Their Actions menu offers execution only; no extra Search Menu Bar Items screen is required.
-
-Screenshot selection overlays are transparent and leave the desktop live. A temporary pointer tap
-routes the selection without activating a window; no pre-capture desktop bitmap is displayed.
 
 Coffee keep-awake sessions use the existing Background Tasks row in the empty Palette: extension
 name, remaining duration, progress, and Actions → Cancel. No separate window or status UI is added.

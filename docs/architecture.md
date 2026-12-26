@@ -7,7 +7,7 @@ How Spotter is wired together. See the per-subsystem docs for internals:
 [settings-sync](settings-sync.md), [signing](signing.md),
 plus one doc per built-in plugin (emoji, world-clock, kill-process, selection-tools
 (Search), translate, notes, text-replacement, quicklinks, window-management,
-commands (including built-in system commands), screenshot).
+commands (including built-in system commands)).
 
 ## Single-owner core
 
@@ -24,7 +24,7 @@ manager — `AppIndex`, `ClipboardStore`, `ClipboardManager`, `QuickClipboardCon
 `FileIndexer`, `FileSearchSession`, `OpenRouterStore`, `SelectionToolsManager`, `TranslateManager`, `TextReplacementStore`,
 `TextReplacementManager`, `QuicklinkStore`, `QuicklinkManager`,
 `WindowMover`,
-`ScreenshotManager`, `BackgroundTaskStore`, `UpdateStore`, `CommandHUD`,
+`BackgroundTaskStore`, `UpdateStore`, `CommandHUD`,
 `SettingsSyncManager`,
 `PaletteViewModel`, `PluginRegistry`, `AIChatStore` — plus the window
 controllers. One deliberate singleton lives outside this rule: `AppLog.shared`
@@ -35,11 +35,6 @@ refer back to managers on `AppCore`, so it does not weaken the single-owner rule
 `AppDelegate.applicationDidFinishLaunching` calls
 `AppCore.shared.start()` and nothing else; that is the single wiring point. All palette / paste /
 launch actions are methods on `AppCore` that the SwiftUI views call.
-
-`ScreenshotManager` is idle state until invoked. An invocation temporarily owns one non-activating
-AppKit selection panel per display and a session-scoped pointer interception tap. Selection remains
-live, pixels are captured after dismissal, and all interception is removed at completion or cancellation.
-It adds no startup monitor, timer, helper process or persistent capture engine.
 
 ## Built-in plugin registry
 
@@ -96,8 +91,8 @@ commands appear there). Everything visible is driven imperatively from AppKit.
   `QuickAIChatController`, which owns the native glass panel, draft and session reference. It shares
   `AIChatStore` with the palette without changing its selected session, and reuses
   `AIChatTranscriptView`. A native drag area between its header buttons replaces the handle. The controller alone changes the panel frame,
-  keeping the bottom composer anchored across first-send and first-reply expansion. Closing retains the draft and chat;
-  screenshot cleanup hides it along with other auxiliary surfaces. See [ai-chat.md](ai-chat.md#quick-ai-chat).
+  keeping the bottom composer anchored across first-send and first-reply expansion. Closing retains the draft and chat.
+  See [ai-chat.md](ai-chat.md#quick-ai-chat).
 - **Manual model selection** — `OpenRouterStore` owns the user-chosen chat model, effort and web-search
   setting; each AI command pins its own pair or follows the chat pair. `AIChatStore` resolves the pair
   before dispatch and records it on the session. Pure `AIModelChoice` holds the pair and the decode-only

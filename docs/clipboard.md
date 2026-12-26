@@ -41,10 +41,6 @@ Clipboard is a self-contained native plugin under `Spotter/Plugins/Clipboard/`. 
 `ClipboardPlugin`, `ClipboardManager`, `ClipboardStore`, the palette view, Quick Clipboard History and its Settings view;
 `AppCore` remains the sole owner of the long-lived manager and store instances.
 
-Screenshot writes its captured TIFF directly to the system pasteboard with the same private
-`internalType` marker used by Spotter paste actions. It is therefore available to every app without
-being re-captured as a duplicate Clipboard-history entry.
-
 ## Poll-based capture
 
 `ClipboardManager` runs a 0.5s `Timer` watching `NSPasteboard.general.changeCount`. To avoid
@@ -113,14 +109,7 @@ trimmed entry: signed integers, decimals, correctly grouped thousands, scientifi
 percentages are accepted. Mixed strings such as `50080C`, expressions and version strings remain
 text. The detail pane uses the same classification for its Type label instead of calling every textual payload Text. Persisted kinds are text/image/files.
 
-**Screenshots are derived too, off the file name.** Spotter names its own captures
-`<App>_SpotterScreenshot_<yyMMddHHmm>.png`, and `ClipboardItem.isScreenshot` looks for that marker in
-the file's name — so the filter costs no column, no migration and no backfill, exactly like the text
-kinds below. Unlike them it is deliberately *not* exclusive: a capture is an image, so Images Only
-keeps it and Screenshots Only is the narrower slice. An image capture reaches history at all because
-`AppCore` inserts it directly after a successful capture; the pasteboard copy keeps its internal
-marker, which is what stops the poller from recording a second, differently-named copy of the same
-pixels. A capture from an app the user excluded from history is excluded here too.
+**Screenshots Only** recognizes legacy images by their `SpotterScreenshot` filename marker. Images copied from other apps, including Inspect Shooter, follow ordinary pasteboard capture and appear under Images Only.
 
 **Links, emails and numbers are derived, never stored.** `ClipboardItem.Kind` separates `text`, `image` and `files`, while `ClipboardFilter` reads `ClipboardItem.textForm`
 (`plain`/`link`/`email`/`number`) off the text on demand. No column, no migration, no backfill: improving the
@@ -267,7 +256,7 @@ and shrinks to 0.20 around the same anchor while fading for 0.08 seconds; a pre-
 Filter reflow settles the current animation and rebases dismissal to the new resting frame without
 replaying the opening animation. Reduce Motion keeps only a 0.12-second fade. Display links exist only during the bounded opening/closing animation, with task
 cleanup even when a display link stops producing frames. Input ends immediately on dismissal and the
-departing panel ignores mouse events. Screenshot's Hide Spotter path closes these panels immediately.
+departing panel ignores mouse events.
 
 WindowServer shadow remains disabled. A single Core Animation shadow follows the rounded menu outline: 18% opacity, 24-point radius and a 4-point downward offset. It sits above the glass with an even-odd mask removing the entire menu interior, including row gaps and insets, so it cannot darken the glass backdrop. No per-frame bitmap generation or shadow cache is needed.
 

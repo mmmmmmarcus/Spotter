@@ -137,10 +137,7 @@ final class HotKeyManager: ObservableObject {
             .compactMap(UUID.init(uuidString:))
     }
 
-    /// Claims a bare system key for as long as a short-lived surface is on screen — the screenshot
-    /// preview's Return. It is not a user binding: nothing persists, it never reaches Settings or a
-    /// conflict check, and the caller must release it. Carbon consumes the key while it is held, so
-    /// hold it only while the surface is actually visible.
+    /// Carbon consumes the key until the caller releases it on dismissal.
     func holdTransientKey(id: String, shortcut: KeyShortcut, onKeyDown: @escaping () -> Void) {
         center.register(id: "transient." + id, shortcut: shortcut, onKeyDown: onKeyDown)
     }

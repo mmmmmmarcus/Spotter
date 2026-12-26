@@ -87,14 +87,6 @@ struct SettingsBackupPluginPrefs: Codable, Sendable {
         var showPath: Bool?
         var refreshSeconds: Double?
     }
-    struct Screenshot: Codable, Sendable {
-        var roundedCorners: Bool?
-        var captureScale: String?
-        var fileFormat: String?
-        var includesWindowShadow: Bool?
-        var hidesSpotterWindows: Bool?
-        var previewDuration: Double?
-    }
     struct SelectionTools: Codable, Sendable {
         /// The two built-in AI commands' prompts, from before commands were records. Still
         /// written for older builds; only read when the file carries no `aiCommands`.
@@ -116,7 +108,6 @@ struct SettingsBackupPluginPrefs: Codable, Sendable {
         var appearances: [String: Appearance]?
     }
     var killProcess: KillProcess?
-    var screenshot: Screenshot?
     var selectionTools: SelectionTools?
     var windowManagement: WindowManagement?
     var raycastExtensions: RaycastExtensions?

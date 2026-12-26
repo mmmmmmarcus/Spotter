@@ -271,8 +271,7 @@ final class ClipboardStore: ObservableObject {
         }
     }
 
-    /// `name` is the file's stem, without an extension. A Spotter screenshot passes its own name
-    /// here; that name is also what marks the entry as a screenshot, so it must reach disk intact.
+    /// Preserve supplied file stems when importing previously named images.
     func addImage(_ data: Data, named name: String? = nil, sourceBundleID: String?) {
         let url = imagesDir.appendingPathComponent(uniqueStem(name ?? UUID().uuidString) + ".png")
         let item = ClipboardItem(imagePath: url.path, sourceBundleID: sourceBundleID)

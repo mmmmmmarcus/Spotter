@@ -59,9 +59,6 @@ TESTS=(
     quicklink
     hotkey
     menu-typeahead
-    screenshot
-    screenshot-interaction
-    screenshot-ocr
 )
 
 usage() {
@@ -95,7 +92,6 @@ run_harness() {
                 Spotter/Plugins/Clipboard/ClipboardStore.swift \
                 Spotter/Plugins/Clipboard/ClipboardColor.swift \
                 Spotter/Plugins/Clipboard/ClipboardFilter.swift \
-                Spotter/Plugins/Screenshot/ScreenshotFileName.swift \
                 Tools/clipboard-semantic-test.swift -o "$output" && "$output"
             ;;
         local-ai)
@@ -174,7 +170,6 @@ run_harness() {
                 Spotter/Plugins/Clipboard/QuickClipboardAnchor.swift \
                 Spotter/Plugins/Clipboard/QuickClipboardMenuView.swift \
                 Spotter/Plugins/Clipboard/QuickClipboardMotion.swift \
-                Spotter/Plugins/Screenshot/ScreenshotFileName.swift \
                 Tools/quick-clipboard-test.swift -o "$output" && "$output"
             ;;
         clipboard)
@@ -184,7 +179,6 @@ run_harness() {
                 Spotter/Plugins/Clipboard/ClipboardShortcutMigration.swift \
                 Spotter/Plugins/Clipboard/ClipboardFilter.swift \
                 Spotter/Plugins/Clipboard/QuickClipboardPresentation.swift \
-                Spotter/Plugins/Screenshot/ScreenshotFileName.swift \
                 Tools/clipboard-test.swift -o "$output" && "$output"
             ;;
         file-search)
@@ -387,32 +381,6 @@ run_harness() {
             swiftc -swift-version 6 Spotter/Core/SearchRelevance.swift \
                 Spotter/Core/PaletteMenuTypeahead.swift Tools/menu-typeahead-test.swift \
                 -o "$output" && "$output"
-            ;;
-        screenshot-interaction)
-            swiftc -swift-version 6 Spotter/Core/Theme.swift \
-                Spotter/Core/AppLog.swift Spotter/Plugins/Screenshot/ScreenshotGeometry.swift \
-                Spotter/Plugins/Screenshot/ScreenshotElementPicker.swift \
-                Spotter/Plugins/Screenshot/ScreenshotCursor.swift \
-                Spotter/Plugins/Screenshot/ScreenshotSelectionView.swift Spotter/Plugins/Screenshot/ScreenshotPointerCapture.swift \
-                Tools/screenshot-interaction-test.swift -o "$output" && "$output"
-            ;;
-        screenshot-ocr)
-            swiftc -swift-version 6 -parse-as-library Spotter/Plugins/Screenshot/ScreenshotTextLayout.swift \
-                Spotter/Plugins/Screenshot/ScreenshotTextRecognizer.swift \
-                Tools/screenshot-ocr-test.swift -o "$output" && "$output"
-            ;;
-        screenshot)
-            swiftc -swift-version 6 -framework CoreGraphics -framework CoreText \
-                -framework ImageIO -framework UniformTypeIdentifiers \
-                Spotter/Plugins/Screenshot/ScreenshotWindowPicker.swift \
-                Spotter/Plugins/Screenshot/ScreenshotElementPicker.swift \
-                Spotter/Plugins/Screenshot/ScreenshotGeometry.swift \
-                Spotter/Plugins/Screenshot/ScreenshotColorSampler.swift \
-                Spotter/Plugins/Screenshot/ScreenshotImageProcessor.swift \
-                Spotter/Plugins/Screenshot/ScreenshotAnnotation.swift \
-                Spotter/Plugins/Screenshot/ScreenshotTextLayout.swift \
-                Spotter/Plugins/Screenshot/ScreenshotFileName.swift \
-                Tools/screenshot-test.swift -o "$output" && "$output"
             ;;
         *)
             echo "Unknown test harness: $name" >&2

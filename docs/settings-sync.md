@@ -135,7 +135,6 @@ derive "answered" from the restored grant.
 | --- | --- |
 | Widget strip order, calendar source, all-day events | `settings.dashboardWidgets.widgetOrder`, `.calendarSourceIdentifier`, `.includesAllDayEvents` |
 | Kill Process: sort, grouping, search fields, prioritization, PID/path columns, refresh interval | `pluginPrefs.killProcess.*` |
-| Screenshot: rounded corners, capture scale, file format, window shadow, hiding Spotter windows, preview duration | `pluginPrefs.screenshot.*` |
 | Window Management: gap, cycle on repeat | `pluginPrefs.windowManagement.*` |
 | World Clock cities | `worldClockCities` |
 | Quicklinks | `quicklinks` |
@@ -186,7 +185,7 @@ None of this travels, and each has its own reason.
 | `update.last-check` | when this Mac last asked. Merging it would either suppress a due check or force a redundant one. |
 | `background-tasks.owner-id` | identifies rows this process owns, so a synced row is never mistaken for work running here. |
 | Raycast keep-awake (Coffee) Background Tasks rows | they describe a caffeinate child on this Mac that no other Mac can cancel, and their per-second countdown would rewrite this file every second. |
-| macOS privacy grants — Accessibility, Input Monitoring, Screen Recording, Automation, Full Disk Access | owned by `tccd` and keyed to this Mac and this signed bundle. Spotter cannot write them, and a "granted" flag that travelled would be a lie. |
+| macOS privacy grants — Accessibility, Input Monitoring, Automation, Full Disk Access | owned by `tccd` and keyed to this Mac and this signed bundle. Spotter cannot write them, and a "granted" flag that travelled would be a lie. |
 | Onboarding marker (`Application Support/<bundle-id>/onboarded`) | per-install first-run state, deliberately a file so an uninstall clears it. |
 | `app-identity-migration.*`, `plugin.command.visibility-initialized.*`, `plugin.command.visibility-migrated.*`, `hotkey.default-seeded.*` | one-shot migration and seed markers. Each Mac must run its own once; what they produce — hidden items, bindings — is what syncs. |
 | `shortcuts.collapsedGroups` | which groups are folded in the Shortcuts pane. Window state, not a setting. |

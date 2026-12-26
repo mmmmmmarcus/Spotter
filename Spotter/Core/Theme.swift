@@ -281,22 +281,6 @@ enum Theme {
         static let quickAIBackdrop = adaptive(dark: .black, light: .black)
         static let quickAIBackdropLower = adaptive(dark: .black.opacity(0.55), light: .black.opacity(0.55))
         static let quickAIBackdropBottom = adaptive(dark: .black.opacity(0.35), light: .black.opacity(0.35))
-        // Opaque neutral gray keeps the capture boundary visible against black in either appearance.
-        static let screenshotSelectionBorder = adaptive(
-            dark: Color(white: 0.72), light: Color(white: 0.42))
-        /// One 8-bit alpha step keeps the full-screen capture panel mouse-hittable without perceptibly dimming the display.
-        static let screenshotHitSurface = adaptive(
-            dark: .black.opacity(1.0 / 255.0), light: .black.opacity(1.0 / 255.0))
-        /// Fills the selected region so its extent reads without obscuring the source; it follows the border's appearance so both halves of the affordance stay one surface.
-        static let screenshotSelectionOverlay = adaptive(
-            dark: .white.opacity(0.05), light: .black.opacity(0.05))
-        /// The live W×H readout beside a drag: a dark pill with light digits reads over any captured content in either appearance.
-        static let screenshotSizeLabelBackground = adaptive(
-            dark: .black.opacity(0.65), light: .black.opacity(0.65))
-        static let screenshotSizeLabelText = adaptive(dark: .white, light: .white)
-        /// The OCR pointer paints the camera's lens and flash out in its body black and sets a white "Aa" there, in both appearances.
-        static let screenshotCursorBody = adaptive(dark: .black, light: .black)
-        static let screenshotCursorGlyph = adaptive(dark: .white, light: .white)
         static func calendarAccent(_ tint: CalendarTint) -> Color {
             adaptive(dark: darkCalendarTint(tint), light: lightCalendarTint(tint))
         }

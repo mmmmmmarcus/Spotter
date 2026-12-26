@@ -45,8 +45,7 @@ Spotter/Plugins/
 ├── KillProcess/
 ├── SelectionTools/
 ├── Translate/
-├── WindowManagement/
-└── Screenshot/
+└── WindowManagement/
 ```
 
 `Infrastructure/` contains only the shared contract and registry. Every sibling feature directory owns
@@ -141,7 +140,7 @@ Every registration supplies `metadata` and a standard Settings view. Everything 
   idempotent.
 - Per-plugin **preferences** sync by extending
   `SettingsBackup.PluginPrefs` — gather effective values, apply through the owning manager when the
-  manager caches state. Kill Process, Screenshot and Window Management are the current entries; a new plugin with preferences adds its own.
+  manager caches state. Kill Process and Window Management are the current entries; a new plugin with preferences adds its own.
 
 A **network consent gate is not an enable state** and never was: it belongs to the owning store, not
 the registry. Currency Conversion is the reference — the plugin is always registered and always
@@ -155,8 +154,8 @@ selection, row chrome, scrolling or footer in another window. Kill Process is th
 
 Dedicated workspaces are reserved for sustained document/canvas editing or complex multi-step flows
 that cannot fit the launcher model. They use `AppCore.showPluginWindow(id:title:size:content:)`, which
-keeps every `NSWindow` under `AuxWindowController`. The
-Screenshot editor is one example. A seamless-title-bar window is drag-movable by its whole
+keeps every `NSWindow` under `AuxWindowController`.
+A seamless-title-bar window is drag-movable by its whole
 background, which assumes every surface is chrome that real controls opt out of. A window hosting a
 drawing canvas must pass `movableByBackground: false` and supply its own handle — a bare
 `DragGesture` is not a control, so the window would otherwise move mid-stroke.
@@ -349,26 +348,11 @@ shell-command feature; do not use shell commands as an internal plugin API.
   with an AX mover.
 
 
-- **Screenshot** (`Spotter/Plugins/Screenshot/`) — Option-Z (seeded once and
-  user-editable), the launcher command and the menu-bar menu open the same non-activating crosshair
-  overlay without taking focus from the current app. A left drag captures a region through a
-  live ScreenCaptureKit rectangle request and a click captures the hovered element; Tab toggles OCR
-  text, Space toggles window capture (a click over no window takes the display), and a right click
-  in any mode copies a hex colour sample. Images land on the system
-  clipboard; capture is one-shot and protected by macOS Screen Recording permission. A temporary
-  Accessibility-backed pointer tap prevents selection clicks from dismissing the underlying UI. The
-  pointer is macOS's own screenshot camera, with "Aa" in place of its lens in OCR mode.
-  The display stays visually unchanged; a one-alpha-step hit surface keeps the panel interactive,
-  while a dragged region receives an exact 5% overlay. A default-on synced preference gives the
-  overlay, selection border and output pixels a 4px radius. The editor reserves separate side columns
-  for tools and colors so they never cover the image, and groups Undo/Redo in one glass capsule.
-  The overlay architecture is adapted from Capso under BSL 1.1; no Capso service or idle process is
-  loaded.
 Detailed internals: [Clipboard](clipboard.md), [Emoji](emoji.md), [World Clock](world-clock.md), [Uptime](uptime.md), [Widgets](widgets.md), [Kill Process](kill-process.md),
 [Search](selection-tools.md), [Translate](translate.md),
 [Window Management](window-management.md), [built-in Commands](system-commands.md),
 [Quicklinks](quicklinks.md), [AI Chat](ai-chat.md),
-[Text Replacement](text-replacement.md), [Screenshot](screenshot.md),
+[Text Replacement](text-replacement.md),
 and [File Search](file-search.md).
 
 Settings lists all destinations from the existing registry without a search field. Multi-control settings rows preserve independent accessibility children; explicit field prompts avoid duplicate native Form labels.
@@ -393,10 +377,6 @@ Calendar details reuse World Clock's `WorldClockMapContent` with an explicit eve
 its compact labels retain all saved cities, and the map scrolls with notes. World Clock alone adds
 the time-scrubbing interaction wrapper. Schedule shares structured participant names and acceptance
 with its peek view; search changes event emphasis without removing background layout context.
-
-Screenshot selection panels never take keyboard focus. Their short-lived Escape/Space/Tab claims
-use the shared transient Carbon registrations, released with the panels; pointer-only selection and
-mode guards are tested against the actual AppKit overlay without capturing the user's screen.
 
 - **SF Symbols** (`Spotter/Plugins/SFSymbols/`) — searches Apple's installed SF Symbols 27+ CLI in the
   shared palette, with the shared result list, a persistent large preview, name/SwiftUI copying and

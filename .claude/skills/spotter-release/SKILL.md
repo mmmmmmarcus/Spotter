@@ -59,7 +59,7 @@ website fallback synchronized, and never pass an ad hoc version to the build or 
    release audit. A release is incomplete if its notes are missing or describe the wrong version.
 6. The first stable release signed by `Q9MD524YL5` changes the designated requirement, so the in-app
    updater correctly refuses it. Its notes must tell existing users to install that version from the
-   DMG once and to re-grant Accessibility, Input Monitoring, Screen Recording and Full Disk Access,
+   DMG once and to re-grant Accessibility, Input Monitoring and Full Disk Access,
    which macOS keys to the signing identity. See *Migrating from the former signing team* in
    `docs/signing.md`. Later releases from the same team update in place normally.
 

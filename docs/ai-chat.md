@@ -150,7 +150,7 @@ Quick Chat selects the current session in the shared history; every request,
 partial reply and failure remains scoped to the session that asked. Rejected sends keep the draft.
 Conversations use the existing trusted history backup/sync; window state and unsent drafts are
 process-local and are not synced. Closing does not cancel an answer: background tasks can return to
-the floating conversation. Screenshot's Hide Spotter path also hides this panel.
+the floating conversation.
 
 **AI Chat is ordinary chat only** (owner decision, Nov 2026): MCP servers and the Cua computer-use
 integration were removed to simplify AI Chat. Requests send no tool definitions, so there is no tool
@@ -441,7 +441,7 @@ loading a network renderer.
 Quick AI Chat opens with a 220 ms fade and an 8-point upward settle, and closes with a
 140 ms fade. Its two expansion stages use a 300 ms critically damped response without overshoot;
 interrupted transitions resume from the current frame. Reduce Motion removes window movement and
-keeps the fade. Screenshot cleanup hides the panel immediately. Waiting and tool progress are
+keeps the fade. Waiting and tool progress are
 text-only with the existing shimmer; failure rows retain their warning symbol.
 
 

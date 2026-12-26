@@ -181,7 +181,7 @@ so the first release from the new team requires a manual DMG installation: `Upda
 refuses a bundle that no longer satisfies the running app's requirement. Announce it the way 1.4.0
 and the `com.spotter.app1` rename were announced. The bundle identifier does not change, so
 preferences and clipboard history are untouched; macOS keys TCC grants to the signing
-identity, so Accessibility, Input Monitoring, Screen Recording and Full Disk Access must be granted
+identity, so Accessibility, Input Monitoring and Full Disk Access must be granted
 once more. Later releases from `Q9MD524YL5` update in place normally.
 
 The same break applies to the local dev install, once. `scripts/install-dev.sh` compares the new

@@ -12,9 +12,6 @@ struct PermissionsSettingsView: View {
     @ObservedObject private var dashboard = AppCore.shared.dashboardWidgets
     @ObservedObject private var weather = AppCore.shared.dashboardWeather
     @ObservedObject private var monitor = AppCore.shared.permissions
-    /// Set once the user has taken the system's Screen Recording prompt, which is the point at
-    /// which the relaunch requirement becomes something the row has to say out loud.
-    @State private var didRequestScreenRecording = false
 
     var body: some View {
         SettingsPane(title: "Permissions") {
@@ -39,13 +36,6 @@ struct PermissionsSettingsView: View {
                             .controlSize(.small)
                             .accessibilityLabel("Open Location Services Settings")
                     }
-                }
-
-                SettingsRow(
-                    title: "Screen Recording", subtitle: screenRecordingSubtitle,
-                    systemImage: "record.circle"
-                ) {
-                    screenRecordingControl
                 }
             }
 
@@ -98,32 +88,6 @@ struct PermissionsSettingsView: View {
         case .unknown(let status):
             Text("Unknown (\(status))")
                 .foregroundStyle(.secondary)
-        }
-    }
-
-    // MARK: - Screen Recording
-
-    /// macOS applies a fresh Screen Recording grant to the next launch, not to this one, so a button
-    /// that appears to do nothing is the expected outcome of taking the prompt.
-    private var screenRecordingSubtitle: String? {
-        guard didRequestScreenRecording, !monitor.reading.screenRecordingGranted else { return nil }
-        return "macOS applies a new Screen Recording grant the next time Spotter launches."
-    }
-
-    @ViewBuilder
-    private var screenRecordingControl: some View {
-        if monitor.reading.screenRecordingGranted {
-            grantedBadge
-        } else if didRequestScreenRecording {
-            Button("Open Settings…") { Permissions.openScreenRecordingSettings() }
-                .controlSize(.small)
-        } else {
-            Button("Allow…") {
-                _ = Permissions.requestScreenRecording()
-                didRequestScreenRecording = true
-                monitor.refresh()
-            }
-            .controlSize(.small)
         }
     }
 

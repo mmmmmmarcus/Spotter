@@ -23,7 +23,6 @@ enum BuiltInPlugins {
             SelectionToolsPlugin.registration(core: core),
             TranslatePlugin.registration(core: core),
             WindowManagementPlugin.registration(core: core),
-            ScreenshotPlugin.registration(core: core),
         ]
     }
 }

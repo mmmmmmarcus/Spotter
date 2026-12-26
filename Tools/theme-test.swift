@@ -108,31 +108,6 @@ struct ThemeTests {
         check(
             "glassFrost", Theme.Colors.glassFrost,
             darkWhite: true, darkAlpha: 0.05, lightWhite: true, lightAlpha: 0.30)
-        for (appearance, gray) in [(NSAppearance.Name.darkAqua, CGFloat(0.72)), (.aqua, CGFloat(0.42))] {
-            let border = resolve(Theme.Colors.screenshotSelectionBorder, appearance)
-            check("screenshotSelectionBorder uses opaque neutral gray in \(appearance.rawValue)",
-                abs(border.r - gray) < 0.001 && abs(border.g - gray) < 0.001
-                    && abs(border.b - gray) < 0.001 && border.a == 1)
-        }
-        check(
-            "screenshotHitSurface", Theme.Colors.screenshotHitSurface,
-            darkWhite: false, darkAlpha: 1.0 / 255.0,
-            lightWhite: false, lightAlpha: 1.0 / 255.0)
-        check(
-            "screenshotSelectionOverlay", Theme.Colors.screenshotSelectionOverlay,
-            darkWhite: true, darkAlpha: 0.05, lightWhite: false, lightAlpha: 0.05)
-        check(
-            "screenshotSizeLabelBackground", Theme.Colors.screenshotSizeLabelBackground,
-            darkWhite: false, darkAlpha: 0.65, lightWhite: false, lightAlpha: 0.65)
-        check(
-            "screenshotSizeLabelText", Theme.Colors.screenshotSizeLabelText,
-            darkWhite: true, darkAlpha: 1.0, lightWhite: true, lightAlpha: 1.0)
-        check(
-            "screenshotCursorBody", Theme.Colors.screenshotCursorBody,
-            darkWhite: false, darkAlpha: 1.0, lightWhite: false, lightAlpha: 1.0)
-        check(
-            "screenshotCursorGlyph", Theme.Colors.screenshotCursorGlyph,
-            darkWhite: true, darkAlpha: 1.0, lightWhite: true, lightAlpha: 1.0)
 
         // Selection must always beat hover, in both appearances — the shared row `fill` precedence
         // is meaningless if the two read the same weight.

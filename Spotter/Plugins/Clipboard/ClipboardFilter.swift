@@ -93,11 +93,10 @@ extension ClipboardItem {
     }
 
     /// Read off the file name rather than a stored column, the same way `textForm` is derived:
-    /// Spotter names its own captures, so the name is the marker, and improving the rule stays a
-    /// code change instead of a column, a migration and a backfill.
+    /// Legacy captures remain filterable without rewriting clipboard history.
     var isScreenshot: Bool {
         guard kind == .image, let imagePath else { return false }
-        return ScreenshotFileName.isScreenshot(fileName: (imagePath as NSString).lastPathComponent)
+        return (imagePath as NSString).lastPathComponent.contains("SpotterScreenshot")
     }
 
     /// What a text entry holds. `Kind` says how an entry is stored; this says what it is.

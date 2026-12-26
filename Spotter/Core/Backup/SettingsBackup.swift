@@ -227,13 +227,6 @@ extension SettingsBackup {
             showPath: d.bool(forKey: "kill-process.show-path"),
             refreshSeconds: d.object(forKey: "kill-process.refresh-seconds") == nil
                 ? 2.0 : d.double(forKey: "kill-process.refresh-seconds"))
-        prefs.screenshot = SettingsBackupPluginPrefs.Screenshot(
-            roundedCorners: core.screenshot.roundedCorners,
-            captureScale: core.screenshot.captureScale.rawValue,
-            fileFormat: core.screenshot.fileFormat.rawValue,
-            includesWindowShadow: core.screenshot.includesWindowShadow,
-            hidesSpotterWindows: core.screenshot.hidesSpotterWindows,
-            previewDuration: core.screenshot.previewDuration)
         prefs.selectionTools = SettingsBackupPluginPrefs.SelectionTools(
             definitionPrompt: core.aiCommands.command(.define)?.prompt,
             grammarPrompt: core.aiCommands.command(.grammar)?.prompt)
@@ -354,33 +347,6 @@ extension SettingsBackup {
             set(k.showPID, "kill-process.show-pid")
             set(k.showPath, "kill-process.show-path")
             set(k.refreshSeconds, "kill-process.refresh-seconds")
-        }
-        if let roundedCorners = prefs.screenshot?.roundedCorners {
-            core.screenshot.roundedCorners = roundedCorners
-            count += 1
-        }
-        if let scale = prefs.screenshot?.captureScale
-            .flatMap(ScreenshotCaptureScale.init(rawValue:))
-        {
-            core.screenshot.captureScale = scale
-            count += 1
-        }
-        if let format = prefs.screenshot?.fileFormat
-            .flatMap(ScreenshotFileFormat.init(rawValue:))
-        {
-            core.screenshot.fileFormat = format
-            count += 1
-        }
-        if let shadow = prefs.screenshot?.includesWindowShadow {
-            core.screenshot.includesWindowShadow = shadow
-            count += 1
-        }
-        if let duration = prefs.screenshot?.previewDuration {
-            core.screenshot.previewDuration = ScreenshotManager.clampPreviewDuration(duration)
-        }
-        if let hides = prefs.screenshot?.hidesSpotterWindows {
-            core.screenshot.hidesSpotterWindows = hides
-            count += 1
         }
         if let w = prefs.windowManagement {
             set(w.gap, WindowManagementDefaults.gapKey)

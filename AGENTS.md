@@ -137,10 +137,6 @@ Never break these without an explicit task to do so.
   `Plugins/Uptime/UptimeEngine.swift` stays Foundation-only and pure for `Tools/uptime-test.swift`,
   `Plugins/CalendarSchedule/CalendarScheduleEngine.swift`, `Plugins/CalendarSchedule/ScheduleNotes.swift` and `Plugins/CalendarSchedule/ScheduleLayout.swift` stay Foundation-only and pure (clock,
   calendar and locale injected) for `Tools/calendar-schedule-test.swift`, the
-  `Plugins/Screenshot/ScreenshotWindowPicker.swift`, `ScreenshotElementPicker.swift`, `ScreenshotGeometry.swift`,
-  `ScreenshotColorSampler.swift`, `ScreenshotImageProcessor.swift`, `ScreenshotAnnotation.swift` and
-  `ScreenshotTextLayout.swift`
-  stay pure CoreGraphics/CoreText/ImageIO pixel code for `Tools/screenshot-test.swift`, the
   `Plugins/WindowManagement/WindowCommand.swift` / `WindowLayout.swift` / `WindowActionMemory.swift`
   trio stays Foundation + CoreGraphics for `Tools/window-command-test.swift`, and
   `Plugins/FileSearch/FileSearchTypes.swift`, `FileIndexCrawler.swift`, `FileIndexSnapshot.swift`
@@ -334,7 +330,7 @@ Never break these without an explicit task to do so.
   `AIChatStore` retains one in-flight request gate and session-scoped results. The pill history picker shows
   historical conversations; switching preserves per-session drafts and attachments in memory. Closing preserves the chat and
   unsent draft in memory. Drag the header to the left of History, New Chat and Close through native window dragging; there is no handle or extra strip. Native Regular glass carries a black-to-translucent vertical backdrop with light content in both system appearances, retaining 35% black opacity at the bottom in both sizes; the expanded composer is a native glass capsule with no custom border.
-  `QuickAIChatLayout.swift` stays pure Foundation + CoreGraphics. Screenshot cleanup hides the floating panel.
+  `QuickAIChatLayout.swift` stays pure Foundation + CoreGraphics.
 - **SF Symbols uses Apple's separately installed CLI.** `AppCore` owns `SFSymbolStore`. Search and
   preview stay in the shared palette/list; copy/export are explicit. Pass literal argument arrays to
   `Contents/Executables/sfsymbols`, never shell source. Cancel obsolete searches and closing sessions;
@@ -393,14 +389,7 @@ Never break these without an explicit task to do so.
   container) stays a `files` entry with an owned preview taken from the pasteboard at capture time.
   Never draw a thumbnail from a referenced original.
 - **Clipboard writes stamp a private `internalType` marker** so the poller skips Spotter's own writes.
-  Screenshot has the two deliberate exceptions. Its text recognition writes *unmarked* (owner
-  decision, Aug 2026): the output is the user's own text and belongs in history. An image capture
-  stays marked but is inserted into the store directly (owner decision, Aug 2026), because that is
-  what lets it keep the name Spotter gives it — `<App>_SpotterScreenshot_<yyMMddHHmm>` — and that
-  name is the only thing that marks a history entry as a screenshot. `ClipboardItem.isScreenshot`
-  derives it from the file name through `ScreenshotFileName`, so the Screenshots filter needs no
-  column, migration or backfill; `ClipboardFilter.swift` therefore compiles beside
-  `Spotter/Plugins/Screenshot/ScreenshotFileName.swift`, which stays Foundation-only and pure.
+  Legacy captures remain searchable by the SpotterScreenshot filename marker in ClipboardFilter.swift.
 - **Settings sync reuses `SettingsBackup`.** The selected JSON file may live in iCloud Drive, but
   Spotter must coordinate access with `NSFileCoordinator`, observe replacement-safe file changes,
   hot-apply only fully decoded snapshots, suppress its own write notifications, and mirror all
@@ -469,7 +458,7 @@ Never break these without an explicit task to do so.
   [`docs/translate.md`](docs/translate.md) ·
   [`docs/window-management.md`](docs/window-management.md) · [`docs/system-commands.md`](docs/system-commands.md) ·
   [`docs/ai-chat.md`](docs/ai-chat.md) ·
-  [`docs/custom-commands.md`](docs/custom-commands.md) · [`docs/screenshot.md`](docs/screenshot.md) ·
+  [`docs/custom-commands.md`](docs/custom-commands.md) ·
   [`docs/file-search.md`](docs/file-search.md) · [`docs/widgets.md`](docs/widgets.md)
   — built-in plugin and widget behavior and implementation.
 - [`docs/palette.md`](docs/palette.md) · [`docs/background-tasks.md`](docs/background-tasks.md) —

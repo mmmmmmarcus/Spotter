@@ -171,9 +171,6 @@ struct SettingsSyncTests {
             killProcess: SettingsBackupPluginPrefs.KillProcess(
                 sort: "cpu", groupApps: true, searchPaths: false, searchPIDs: true,
                 prioritizeApps: true, showPID: false, showPath: true, refreshSeconds: 3.5),
-            screenshot: SettingsBackupPluginPrefs.Screenshot(
-                roundedCorners: true, captureScale: "retina", fileFormat: "png",
-                includesWindowShadow: false, hidesSpotterWindows: true, previewDuration: 4.5),
             selectionTools: SettingsBackupPluginPrefs.SelectionTools(
                 definitionPrompt: "define this", grammarPrompt: "fix this"),
             windowManagement: SettingsBackupPluginPrefs.WindowManagement(

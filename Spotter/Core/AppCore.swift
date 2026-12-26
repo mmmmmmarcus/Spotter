@@ -247,7 +247,6 @@ final class AppCore: ObservableObject {
     let quicklinks = QuicklinkStore()
     let quicklinkManager: QuicklinkManager
     let windowMover = WindowMover()
-    lazy var screenshot = ScreenshotManager(hotKeys: hotKeys)
     let updates = UpdateStore()
     let hud = CommandHUD()
 
@@ -540,7 +539,6 @@ final class AppCore: ObservableObject {
             quickClipboard.dismiss(restoringFocus: true)
             return
         }
-        guard !screenshot.isCapturing else { return }
         let mouse = NSEvent.mouseLocation
         if windowController.isVisible {
             hidePalette(restoreFocus: true)
@@ -581,7 +579,7 @@ final class AppCore: ObservableObject {
     private func showTypedQuickClipboard(deletingTyped count: Int) {
         guard let targetApp = NSWorkspace.shared.frontmostApplication,
             targetApp.processIdentifier != ProcessInfo.processInfo.processIdentifier,
-            !screenshot.isCapturing, !quickClipboard.isVisible else { return }
+            !quickClipboard.isVisible else { return }
         typedQuickClipboard = true
         quickClipboard.show(anchor: QuickClipboardAnchor.request(application: targetApp, mouse: NSEvent.mouseLocation), application: targetApp, paste: { [weak self] item in
             guard let self else { return }
@@ -748,15 +746,6 @@ final class AppCore: ObservableObject {
                 .environmentObject(self)
                 .environmentObject(self.plugins)
         }
-    }
-
-    /// Closes Settings, About and every plugin workspace — used before a capture so Spotter's own
-    /// windows cannot end up in the shot.
-    func closeAuxiliaryWindows() {
-        quickTranslate.dismiss(cancelWork: true)
-        quickClipboard.dismiss(restoringFocus: true, animated: false)
-        quickAIChat.hide(restoreFocus: false, animated: false)
-        auxWindows.closeAll()
     }
 
     func closePluginWindow(id: String) {

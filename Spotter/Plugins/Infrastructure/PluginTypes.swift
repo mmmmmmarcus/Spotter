@@ -25,7 +25,6 @@ struct PluginID: RawRepresentable, Hashable, Codable, Sendable, Identifiable {
     static let commands = PluginID(rawValue: "commands")
     static let windowManagement = PluginID(rawValue: "window-management")
     static let dashboardWidgets = PluginID(rawValue: "dashboard-widgets")
-    static let screenshot = PluginID(rawValue: "screenshot")
     static let fileSearch = PluginID(rawValue: "file-search")
     static let uptime = PluginID(rawValue: "uptime")
     static let calendarSchedule = PluginID(rawValue: "calendar-schedule")
@@ -43,7 +42,6 @@ enum PluginPermission: String, CaseIterable, Sendable {
     case accessibility
     case automation
     case calendar
-    case screenRecording
 }
 
 /// Display-only metadata. Keeping it free of SwiftUI lets permission and backup code inspect plugins.

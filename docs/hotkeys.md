@@ -86,10 +86,7 @@ else about what was typed is ever written, and nothing is logged on the passthro
 ## Transient keys
 
 `holdTransientKey(id:shortcut:onKeyDown:)` claims a bare system key for as long as a short-lived
-surface is on screen — the screenshot preview thumbnail's Return, whose panel never becomes key, and
-Escape, Space and Tab while a capture selection is up. Screenshot panels deliberately never take
-keyboard focus, so menu-bar menus retain their focus across modifier-key changes. A transient key is deliberately *not* a
-binding: nothing persists, it never appears in Settings, it takes no part in conflict detection, and
+surface is on screen. Transient keys never persist or appear in Settings, and
 the caller must release it. Carbon consumes the key while it is held, so hold one only while its
 surface is actually visible, and release it on every dismissal path. The recorder's pause covers
 transient keys too, so recording a shortcut can never fire one.
@@ -146,9 +143,6 @@ bindings predate the index.
 A plugin action with no registered handler makes registry dispatch a no-op while preserving the Carbon registration and saved
 binding. Re-enabling resumes the action without creating plugin-specific branches in `HotKeyManager`.
 Plugins with several commands expose a stable action key per command, so each can be bound directly.
-Screenshot's `Capture Screenshot` action seeds Option-Z exactly once on a fresh install. The seed
-marker is separate from the binding so a later clear remains unbound instead of returning after
-relaunch; an existing Spotter conflict prevents the seed rather than stealing another action's key.
 Carbon registration failures are mirrored to Diagnostics with the action's stable defaults key and
 OSStatus. The saved shortcut remains visible so user intent is not discarded, but the failure is no
 longer silent when another process or the system refuses the global combination.

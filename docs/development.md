@@ -52,7 +52,7 @@ Semantic clipboard tests (no model download needed):
 swiftc -swift-version 6 Spotter/Plugins/Clipboard/ClipboardSemantic*.swift \
   Spotter/Plugins/Clipboard/ClipboardEmbeddingClient.swift \
   Spotter/Plugins/Clipboard/ClipboardStore.swift Spotter/Plugins/Clipboard/ClipboardColor.swift \
-  Spotter/Plugins/Clipboard/ClipboardFilter.swift Spotter/Plugins/Screenshot/ScreenshotFileName.swift \
+  Spotter/Plugins/Clipboard/ClipboardFilter.swift \
   Tools/clipboard-semantic-test.swift -o /tmp/clipboard-semantic-test
 /tmp/clipboard-semantic-test
 ```
@@ -175,7 +175,7 @@ swiftc -swift-version 6 Spotter/Plugins/Clipboard/ClipboardStore.swift \
     Spotter/Plugins/Clipboard/ClipboardShortcutMigration.swift \
     Spotter/Plugins/Clipboard/ClipboardFilter.swift \
     Spotter/Plugins/Clipboard/QuickClipboardPresentation.swift \
-    Spotter/Plugins/Screenshot/ScreenshotFileName.swift Tools/clipboard-test.swift \
+    Tools/clipboard-test.swift \
     -o /tmp/clipboard-test && /tmp/clipboard-test                 # clipboard store
 swiftc -swift-version 6 Spotter/Plugins/Clipboard/ClipboardCapture.swift \
     Tools/clipboard-capture-test.swift -o /tmp/clipboard-capture-test && /tmp/clipboard-capture-test
@@ -187,7 +187,7 @@ swiftc -swift-version 6 Spotter/Core/AppLog.swift Spotter/Core/ImageThumbnail.sw
     Spotter/Plugins/Clipboard/QuickClipboardAnchor.swift \
     Spotter/Plugins/Clipboard/QuickClipboardMenuView.swift \
     Spotter/Plugins/Clipboard/QuickClipboardMotion.swift \
-    Spotter/Plugins/Screenshot/ScreenshotFileName.swift Tools/quick-clipboard-test.swift \
+    Tools/quick-clipboard-test.swift \
     -o /tmp/quick-clipboard-test && /tmp/quick-clipboard-test     # four-column grid, vertical scroll constraints, glass, motion and focus
 swiftc -swift-version 6 Spotter/Core/SearchScopes.swift Tools/scopes-test.swift \
     -o /tmp/scopes-test && /tmp/scopes-test                       # launcher search scopes
@@ -282,16 +282,6 @@ swiftc -swift-version 6 Spotter/Core/HotKey/DoubleTapDetector.swift \
 swiftc -swift-version 6 Spotter/Core/SearchRelevance.swift \
     Spotter/Core/PaletteMenuTypeahead.swift Tools/menu-typeahead-test.swift \
     -o /tmp/menu-typeahead-test && /tmp/menu-typeahead-test       # Actions menu type-ahead
-swiftc -swift-version 6 -framework CoreGraphics -framework CoreText -framework ImageIO \
-    -framework UniformTypeIdentifiers Spotter/Plugins/Screenshot/ScreenshotWindowPicker.swift \
-    Spotter/Plugins/Screenshot/ScreenshotElementPicker.swift \
-    Spotter/Plugins/Screenshot/ScreenshotGeometry.swift \
-    Spotter/Plugins/Screenshot/ScreenshotColorSampler.swift \
-    Spotter/Plugins/Screenshot/ScreenshotImageProcessor.swift \
-    Spotter/Plugins/Screenshot/ScreenshotAnnotation.swift \
-    Spotter/Plugins/Screenshot/ScreenshotTextLayout.swift \
-    Spotter/Plugins/Screenshot/ScreenshotFileName.swift Tools/screenshot-test.swift \
-    -o /tmp/screenshot-test && /tmp/screenshot-test             # geometry + colour sampling + annotation pixels
 ```
 
 `Tools/fuzz-test.swift` compiles the real `Spotter/Core/SearchRelevance.swift`, so that file must
@@ -311,10 +301,6 @@ retention, sync encoding, relaunch interruption and the invariant that a running
 
 The Launcher Fallbacks harness pins the four query destinations and verifies that arbitrary shell
 text reaches Terminal as one exact `osascript` argument rather than interpolated AppleScript source.
-
-The Screenshot harness pins drag normalization, display clamping, minimum region size, AppKit to
-ScreenCaptureKit display-local conversion, the exact four-pixel radius, transparent TIFF corners
-and the square-corner opt-out without requesting Screen Recording access or reading screen pixels.
 
 The Widgets harness compiles the real Foundation-only engine. It pins widget preference
 fallbacks, calendar-account/all-day filtering, time-zone resolution and analog-clock hand geometry
@@ -544,36 +530,6 @@ swiftc -swift-version 6 Spotter/Core/SelectedTextReader.swift \
 Uses a private pasteboard and constructed (never posted) CGEvents to check empty Chromium selections,
 asynchronous copy payloads, clipboard restoration and Hyper-safe copy modifiers.
 
-### Screenshot text recognition
-
-```sh
-swiftc -swift-version 6 -parse-as-library Spotter/Plugins/Screenshot/ScreenshotTextLayout.swift \
-    Spotter/Plugins/Screenshot/ScreenshotTextRecognizer.swift \
-    Tools/screenshot-ocr-test.swift -o /tmp/screenshot-ocr-test && /tmp/screenshot-ocr-test
-```
-
-Runs the real on-device Live Text engine over rendered mixed Chinese and English: it pins the engine,
-a first read with no cold model load (under 8 s; Vision's took about 27 s), at least ten of twelve
-lines exact, 97% character accuracy, reading order, clean lines and an empty result for a blank capture.
-
-### Screenshot focus regression
-
-```sh
-swiftc -swift-version 6 Spotter/Core/Theme.swift \
-    Spotter/Core/AppLog.swift Spotter/Plugins/Screenshot/ScreenshotGeometry.swift \
-    Spotter/Plugins/Screenshot/ScreenshotElementPicker.swift \
-    Spotter/Plugins/Screenshot/ScreenshotCursor.swift \
-    Spotter/Plugins/Screenshot/ScreenshotSelectionView.swift \
-    Tools/screenshot-interaction-test.swift -o /tmp/screenshot-interaction-test
-/tmp/screenshot-interaction-test
-```
-
-The real AppKit overlay is presented offscreen to verify that showing it, starting a drag and
-closing it preserve keyboard focus and the active application. Constructed mouse events exercise
-region selection, element-highlight clicks and Tab guards without posting input, recording the screen or writing clipboard data.
-The harness is included in `scripts/test-all.sh`.
-
-
 ### SF Symbols CLI
 
 `Tools/sf-symbols-test.swift` compiles the real catalog decoder, process transport and observable
@@ -633,9 +589,7 @@ Navigation regression checks include unnamed menu wrappers, duplicate titles, in
 `scripts/test-all.sh --run-case update-installer /tmp/spotter-tests` exercises the real process-exit
 watch, timeout preservation, atomic exchange, invalid paths and unsigned replacement rejection using
 only temporary fixtures. `quick-clipboard` also checks permission-denied versus missing-image
-classification. Image failure logs are bounded and omit file paths/content. Screenshot interaction
-tests cover the live overlay's pointer route; they do not establish real-machine Notification Center
-or cross-version TCC retention.
+classification. Image failure logs are bounded and omit file paths/content.
 
 Clipboard search caches related-result identities with its rows, restoring the Related Results grouping
 after empty browsing and a repeated query. The semantic harness covers this cache round trip.

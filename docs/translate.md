@@ -139,7 +139,7 @@ captured selection there is something to write back to. Comparison puts the orig
 scrolls longer ones within a 320-point height. The bubble fades in over 200 ms with a 6-point upward settle and shows the original in secondary text during loading.
 Results replace the original with a 180 ms overlapping crossfade and frame resize; cached replies also wait until
 the entry finishes. Reduce Motion removes movement and animated resizing. Errors appear in the same bubble. Escape
-or clicking outside dismisses it and cancels pending work. Opening the palette or taking a screenshot
+or clicking outside dismisses it and cancels pending work. Opening the palette
 also closes it. `AppCore` owns `QuickTranslateController`; requests still use the same manager,
 source detection, key gate and memo as the typed page.
 

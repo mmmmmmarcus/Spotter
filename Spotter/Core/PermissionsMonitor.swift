@@ -9,17 +9,9 @@ struct AutomationReading: Identifiable, Equatable, Sendable {
     var id: String { target.id }
 }
 
-/// One reading of every permission whose state costs a system call. Both Screen Recording answers
-/// are kept rather than collapsed, because the diagnostics line has to say which one spoke.
 struct PermissionsReading: Equatable, Sendable {
     var accessibilityTrusted = false
-    var screenRecordingPreflight = false
-    var screenRecordingWindowProbe = false
     var automation: [AutomationReading] = []
-
-    /// Either probe saying yes is a grant: the preflight is authoritative when it answers `true`,
-    /// and the window probe is the only one that can notice a grant made while Spotter runs.
-    var screenRecordingGranted: Bool { screenRecordingPreflight || screenRecordingWindowProbe }
 }
 
 /// Reads the permission states that macOS exposes no change notification for, off the main actor,
@@ -94,13 +86,9 @@ final class PermissionsMonitor: ObservableObject {
         }
     }
 
-    /// Everything here blocks: the AE header forbids the main thread, and the preflight costs ~12 ms
-    /// whenever it answers `true`.
     private nonisolated static func read(targets: [AutomationTarget]) -> PermissionsReading {
         var fresh = PermissionsReading()
         fresh.accessibilityTrusted = Permissions.isAccessibilityTrusted()
-        fresh.screenRecordingPreflight = Permissions.isScreenRecordingAllowed()
-        fresh.screenRecordingWindowProbe = Permissions.screenRecordingWindowProbe()
         fresh.automation = targets.map {
             AutomationReading(
                 target: $0,
@@ -125,9 +113,6 @@ final class PermissionsMonitor: ObservableObject {
             .joined(separator: ", ")
         return
             "accessibility=\(reading.accessibilityTrusted ? "granted" : "denied") "
-            + "screen-recording=\(reading.screenRecordingGranted ? "granted" : "denied") "
-            + "(preflight=\(reading.screenRecordingPreflight ? "yes" : "no"), "
-            + "window-probe=\(reading.screenRecordingWindowProbe ? "yes" : "no")) "
             + "automation: [\(automation.isEmpty ? "none installed" : automation)]"
     }
 
